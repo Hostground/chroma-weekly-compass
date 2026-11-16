@@ -204,7 +204,7 @@ function wpBuzzStop(h, done) { clearInterval(h); wpVibrate(done ? [100, 60, 150]
           <div class="row">
             ${isToday && t.is_priority ? '<span class="prio-label">Prioriteit</span>' : ''}<strong>${escapeHtml(t.title)}</strong>
             <span class="badge badge-${t.status}">${STATUS[t.status]}</span>
-            ${t.confirmed_at ? (t.requires_confirmation === false ? '<span class="badge badge-soft" title="Geen bevestiging gevraagd">Auto bevestigd</span>' : '<span class="badge badge-soft">Bevestigd</span>') : (t.status !== 'done' ? '<span class="badge badge-unconfirmed">Te bevestigen</span>' : '')}
+            ${((b) => b ? `<span class="badge ${b.cls}"${b.title ? ` title="${b.title}"` : ''}>${b.text}</span>` : '')(window.WP.confirmBadge(t))}
             <span class="spacer muted">${t.all_day ? '' : fmt.time(start) + ' – ' + fmt.time(end)}</span>
             ${isPlanner && isToday ? `<button type="button" class="prio-flag${t.is_priority ? ' is-on' : ''}" data-prio-task="${t.id}" data-on="${t.is_priority ? 1 : 0}" aria-pressed="${t.is_priority ? 'true' : 'false'}" title="${t.is_priority ? 'Prioriteit uitzetten' : 'Als prioriteit markeren'}" aria-label="${t.is_priority ? 'Prioriteit uitzetten' : 'Als prioriteit markeren'}">⚑</button>` : ''}
           </div>

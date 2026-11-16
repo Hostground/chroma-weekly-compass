@@ -54,6 +54,13 @@ require_once __DIR__ . '/../includes/share.php';
           <?php else: ?>
             <span class="badge badge-soft"><?= icon('check-circle') ?>Bevestigd<?= $confirmedBy ? ' door ' . e($confirmedBy['full_name']) : '' ?></span>
           <?php endif; ?>
+        <?php elseif ($task['status'] !== 'done'): ?>
+          <?php $confOk = count(array_filter($confirmations)); $confN = count($confirmations); ?>
+          <?php if ($confN > 1 && $confOk > 0): ?>
+            <span class="badge badge-partial-conf" title="<?= $confOk ?> van <?= $confN ?> medewerkers heeft bevestigd"><?= icon('check-circle') ?><?= $confOk ?>/<?= $confN ?> bevestigd</span>
+          <?php else: ?>
+            <span class="badge badge-unconfirmed">Te bevestigen</span>
+          <?php endif; ?>
         <?php endif; ?>
       </div>
       <p class="muted" style="margin-top:.5rem"><?= icon('clock') ?> <?= e(nl_date($task['starts_at'])) ?><?= task_is_all_day($task) ? '' : ' · ' . e(nl_time($task['starts_at'])) . ' – ' . e(nl_time($task['ends_at'])) ?></p>

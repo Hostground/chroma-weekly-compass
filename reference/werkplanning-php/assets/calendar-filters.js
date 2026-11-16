@@ -48,3 +48,17 @@
     return { shown: (regular || []).slice(0, max), more: Math.max(0, n - max) };
   };
 })();
+
+/* 1.10.21: tussenstand bij meerdere medewerkers, bv. "1/2 bevestigd". */
+(function (WP) {
+  WP.confirmBadge = function (t) {
+    if (t.status === 'done' && !t.confirmed_at) return null;
+    if (t.confirmed_at) return t.requires_confirmation === false
+      ? { text: 'Auto bevestigd', cls: 'badge-soft', title: 'Geen bevestiging gevraagd' }
+      : { text: 'Bevestigd', cls: 'badge-soft', title: '' };
+    const list = Array.isArray(t.assignees) ? t.assignees : [];
+    const ok = list.filter((a) => a.confirmed).length;
+    if (list.length > 1 && ok > 0) return { text: ok + '/' + list.length + ' bevestigd', cls: 'badge-partial-conf', title: ok + ' van ' + list.length + ' medewerkers heeft bevestigd' };
+    return { text: 'Te bevestigen', cls: 'badge-unconfirmed', title: '' };
+  };
+})(window.WP = window.WP || {});
