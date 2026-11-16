@@ -200,6 +200,11 @@ layout_header('Instellingen', 'instellingen', '', 'Instellingen');
       <a class="btn btn-outline btn-sm" href="/?page=maandoverzicht">Overzicht openen</a>
     </div>
     <p class="muted" id="monthly-test-result" style="margin-top:.5rem"></p>
+    <div class="row" style="margin-top:.75rem">
+      <button class="btn btn-outline btn-sm" type="button" id="test-absence-digest">Test afwezigheidsmail naar mij</button>
+      <button class="btn btn-outline btn-sm" type="button" id="test-absence-weekly">Test 30-dagenoverzicht naar mij</button>
+    </div>
+    <p class="muted" id="absence-test-result" style="margin-top:.5rem"></p>
   </div></div>
 </section>
 

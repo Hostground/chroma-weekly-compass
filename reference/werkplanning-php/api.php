@@ -1627,6 +1627,17 @@ switch ($action) {
         json_out(['ok' => true, 'result' => $r]);
     }
 
+    case 'admin-absence-mail-test': {
+        $me = require_admin(true);
+        $in = json_input();
+        try {
+            absence_mail_test((string) $me['id'], ($in['kind'] ?? '') === 'weekly' ? 'weekly' : 'digest');
+        } catch (Throwable $e) {
+            json_error($e->getMessage());
+        }
+        json_out(['ok' => true, 'email' => (string) $me['email']]);
+    }
+
     case 'admin-telegram-detect': {
         require_admin(true);
         $in = json_input();

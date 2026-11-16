@@ -243,3 +243,48 @@ function absence_weekly_process_due(bool $force = false): int
     }
     return $sent;
 }
+
+
+/* ---------- Testmail voor de beheerder (1.10.18) ---------- */
+
+/** Stuurt een voorbeeld van de gebundelde mail ('digest') of het 30-dagenoverzicht ('weekly') naar één gebruiker. */
+function absence_mail_test(string $userId, string $kind): bool
+{
+    ensure_absence_mail_tables();
+    ensure_absence_table();
+    $me = db_one('SELECT id, email, full_name FROM users WHERE id = ?', [$userId]);
+    if (!$me || trim((string) $me['email']) === '') throw new RuntimeException('Je account heeft geen e-mailadres.');
+    $template = email_template($kind === 'weekly' ? 'absence_weekly' : 'absence_digest');
+    if (!$template) throw new RuntimeException('E-mailsjabloon niet gevonden.');
+    $names = [];
+    foreach (db_all('SELECT id, full_name FROM users') as $u) $names[$u['id']] = (string) $u['full_name'];
+    $tz = app_timezone();
+    $utc = new DateTimeZone('UTC');
+    $start = (new DateTimeImmutable('now', $tz))->setTime(0, 0);
+    $end = $start->modify('+31 days');
+    $rows = db_all("SELECT * FROM absences WHERE status <> 'rejected' AND starts_at < ? AND ends_at > ? ORDER BY starts_at",
+        [$end->setTimezone($utc)->format('Y-m-d H:i:s'), $start->setTimezone($utc)->format('Y-m-d H:i:s')]);
+    $items = array_map(static fn($a) => absence_row_out($a, $names), $rows);
+    if ($kind === 'weekly') {
+        $items = array_values(array_filter($items, static fn($a) => ($a['status'] ?? '') === 'approved'));
+        $text = absence_weekly_text($items);
+        $vars = ['naam' => (string) $me['full_name'], 'periode' => $start->format('d-m') . ' – ' . $end->modify('-1 day')->format('d-m-Y'),
+            'aantal' => (string) count($items), 'overzicht' => $text, 'link' => base_url('/?page=afwezigheid&view=calendar')];
+        $ph = '{{overzicht}}';
+    } else {
+        $items = array_slice($items, 0, 3);
+        $text = '';
+        foreach ($items as $a) $text .= absence_mail_line($a);
+        if ($text === '') $text = "- Voorbeeld: Jan, 20-11 tot 21-11 (Vakantie)\n";
+        $vars = ['naam' => (string) $me['full_name'], 'indiener' => 'Voorbeeld medewerker', 'aantal' => (string) max(1, count($items)),
+            'afwezigheden' => $text, 'link' => base_url('/?page=afwezigheid')];
+        $ph = '{{afwezigheden}}';
+    }
+    $r = render_template($template, $vars);
+    $body = $r['body'];
+    if (!str_contains((string) $template['body'], $ph)) $body = rtrim($body) . "\n\n" . $text;
+    $err = null;
+    $ok = send_mail((string) $me['email'], (string) $me['full_name'], '[TEST] ' . $r['subject'], $body, $err, ['recipient_id' => $userId]);
+    if (!$ok) throw new RuntimeException('Versturen mislukt' . ($err ? ': ' . $err : '.'));
+    return true;
+}

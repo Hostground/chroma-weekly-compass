@@ -328,6 +328,20 @@
         finally { btn.disabled = false; }
       });
     });
+    [['test-absence-digest', 'digest'], ['test-absence-weekly', 'weekly']].forEach(([id, kind]) => {
+      const btn = document.getElementById(id);
+      const out = document.getElementById('absence-test-result');
+      if (!btn) return;
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        out.textContent = 'Versturen…';
+        try {
+          const r = await api('admin-absence-mail-test', { method: 'POST', body: { kind } });
+          out.textContent = '✅ Testmail verstuurd naar ' + (r.email || 'jou') + '.';
+        } catch (e) { out.textContent = e.message; }
+        finally { btn.disabled = false; }
+      });
+    });
     const detectBtn = document.getElementById('detect-telegram');
     const detectOut = document.getElementById('tg-detect-result');
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
