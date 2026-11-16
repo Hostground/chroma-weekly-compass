@@ -2,7 +2,8 @@
 
 ## Wat je ziet
 - Rechtsonder op elke pagina een klein donker bakje in terminalstijl (monospace, groene tekst), bv. `> mailq: 3 · 12:41`.
-- Bij hover (of tik op gsm) klapt het open met per bundel: medewerker, aantal afwezigheden, actie (nieuw/gewijzigd) en een aftellende tijd tot versturen.
+- Dicht: beknopte info (aantal mails + aftelling tot de eerstvolgende).
+- Bij hover (of tik op gsm) schuift het met een vloeiende animatie horizontaal open (vastgezet aan de rechterrand, dus het groeit zijwaarts) naar uitgebreide info: per bundel medewerker, aantal afwezigheden, actie (nieuw/gewijzigd) en eigen aftelling.
 - Alleen zichtbaar voor beheerders. Is de wachtrij leeg, dan is het bakje verborgen.
 - Ververst elke 30 seconden; de aftelling loopt elke seconde. Staat iets over tijd, dan toont het `wacht op cron` zodat duidelijk is dat de achtergrondtaak niet draait.
 
