@@ -1,4 +1,4 @@
-/* 1.10.19: statusbakje wachtrij afwezigheidsmails (alleen beheerders). */
+/* 1.10.19/1.10.20: statusbakje alle mail-/meldingswachtrijen (alleen beheerders). */
 (function () {
   if (!window.WP) return;
   const { api, toast, escapeHtml } = window.WP;
@@ -12,18 +12,18 @@
   const fmt = (s) => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return String(m).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
   const left = (iso) => (Date.parse(iso) - Date.now()) / 1000;
   const when = (iso) => { const l = left(iso); return l > 0 ? fmt(l) : 'wacht op cron'; };
-  const ACT = { create: 'nieuw', update: 'gewijzigd' };
+  const KIND = { absence: 'afwezigheid', task: 'taak', confirm: 'bevestiging' };
 
   function render() {
     if (!data || !data.count) { el.hidden = true; el.classList.remove('open'); return; }
     el.hidden = false;
     const n = data.count;
-    const rows = data.groups.map(g => `<div class="mailq-row"><span>${escapeHtml(g.submitter)}</span><span>${g.count}× ${g.actions.map(a => ACT[a] || a).join('/')}</span><span class="mailq-t">${when(g.send_at)}</span></div>`).join('');
+    const rows = data.groups.map(g => `<div class="mailq-item"><div class="mailq-row"><span><span class="mailq-k">[${KIND[g.kind] || g.kind}]</span> ${escapeHtml(g.submitter)}</span><span>${g.count}×</span><span class="mailq-t">${when(g.send_at)}</span></div><div class="mailq-subj">↳ ${escapeHtml(g.subject || '')}</div></div>`).join('');
     const actions = confirming
-      ? `<div class="mailq-confirm">${n} mail${n > 1 ? 's' : ''} nu versturen? <button type="button" data-q="yes">[ ja ]</button><button type="button" data-q="no">[ nee ]</button></div>`
-      : `<button type="button" class="mailq-send" data-q="send"${busy ? ' disabled' : ''}>[ ${busy ? 'bezig…' : 'nu versturen'} ]</button>`;
-    el.innerHTML = `<div class="mailq-short"><span class="mailq-dot"></span>&gt; mailq: ${n} · ${when(data.next_send_at)}</div>
-      <div class="mailq-full"><div class="mailq-head">$ afwezigheid-wachtrij — ${data.items} item(s), ${n} mail(s)</div>${rows}${actions}</div>`;
+      ? `<div class="mailq-confirm">${n} bericht${n > 1 ? 'en' : ''} nu versturen? <button type="button" data-q="yes">[ ja ]</button><button type="button" data-q="no">[ nee ]</button></div>`
+      : `<button type="button" class="mailq-send" data-q="send"${busy ? ' disabled' : ''}>[ ${busy ? 'bezig…' : 'nu alles versturen'} ]</button>`;
+    el.innerHTML = `<div class="mailq-short"><span class="mailq-dot"></span>&gt; wachtrij: ${n} · ${when(data.next_send_at)}</div>
+      <div class="mailq-full"><div class="mailq-head">$ wachtrij — ${n} bericht(en), ${data.items} item(s)</div>${rows}${actions}</div>`;
   }
 
   async function load() {
@@ -44,7 +44,7 @@
       confirming = false; busy = true; render();
       try {
         const r = await api('admin-absence-queue-flush', { method: 'POST', body: {} });
-        data = r; toast(`${r.sent} afwezigheidsmail(s) verstuurd`);
+        data = r; toast(`${r.sent} bericht(en) verstuurd`);
       } catch (e) { toast(e.message, true); }
       busy = false; render();
     }

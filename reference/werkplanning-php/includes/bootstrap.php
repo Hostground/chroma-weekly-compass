@@ -42,6 +42,7 @@ require_once __DIR__ . '/cleanup.php';
 require_once __DIR__ . '/recurring.php';
 require_once __DIR__ . '/absences.php';
 require_once __DIR__ . '/absence-mail.php';
+require_once __DIR__ . '/mail-queue.php';
 require_once __DIR__ . '/weekly.php';
 require_once __DIR__ . '/monthly.php';
 require_once __DIR__ . '/machines.php';

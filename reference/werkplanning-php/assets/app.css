@@ -2310,7 +2310,7 @@ body.tour-lock{overflow:hidden;touch-action:none}
 @media (prefers-reduced-motion: reduce) { .lightbox img.lb-anim { transition: none; } }
 
 /* 1.10.19: statusbakje wachtrij afwezigheidsmails */
-.mailq { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 900;
+.mailq { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 900;
   font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #7CFC9A; background: rgba(12,16,14,.94);
   border: 1px solid #1f3b2a; border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.35); cursor: pointer;
   max-width: 190px; overflow: hidden; transition: max-width .35s ease, padding .35s ease; padding: 5px 10px; }
@@ -2318,7 +2318,7 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .mailq-short { white-space: nowrap; display: flex; align-items: center; gap: 6px; }
 .mailq-dot { width: 7px; height: 7px; border-radius: 50%; background: #7CFC9A; animation: mailq-blink 1.2s steps(2) infinite; }
 @keyframes mailq-blink { 50% { opacity: .2; } }
-.mailq-full { max-height: 0; opacity: 0; transform: translateX(20px); transition: max-height .35s ease, opacity .25s ease .1s, transform .35s ease; width: max-content; max-width: 100%; }
+.mailq-full { max-height: 0; opacity: 0; transform: translateX(-20px); transition: max-height .35s ease, opacity .25s ease .1s, transform .35s ease; width: max-content; max-width: 100%; }
 .mailq.open .mailq-short { display: none; }
 .mailq.open .mailq-full { max-height: 60vh; opacity: 1; transform: none; overflow: auto; }
 .mailq-head { color: #b9f5c8; border-bottom: 1px dashed #2c5a3e; padding-bottom: 4px; margin-bottom: 4px; }
@@ -2327,6 +2327,9 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .mailq button { font: inherit; color: #7CFC9A; background: none; border: 0; padding: 2px 4px; cursor: pointer; }
 .mailq button:hover { color: #000; background: #7CFC9A; }
 .mailq-send { margin-top: 6px; }
+.mailq-item { padding: 3px 0; }
+.mailq-k { color: #8fc7ff; }
+.mailq-subj { color: #a9d8b6; padding-left: 1ch; white-space: normal; max-width: 52ch; }
 .mailq-confirm { margin-top: 6px; color: #e8d27a; }
 @media (max-width: 760px) { .mailq { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
 @media (prefers-reduced-motion: reduce) { .mailq, .mailq-full { transition: none; } .mailq-dot { animation: none; } }

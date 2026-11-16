@@ -1630,12 +1630,12 @@ switch ($action) {
     case 'admin-absence-queue': {
         require_admin(true);
         header('Cache-Control: no-store');
-        json_out(absence_queue_status());
+        json_out(mail_queue_status());
     }
     case 'admin-absence-queue-flush': {
         require_admin(true);
         if ($method !== 'POST') json_error('POST vereist');
-        json_out(['ok' => true, 'sent' => absence_queue_flush()] + absence_queue_status());
+        json_out(['ok' => true, 'sent' => mail_queue_flush()] + mail_queue_status());
     }
     case 'admin-absence-mail-test': {
         $me = require_admin(true);
