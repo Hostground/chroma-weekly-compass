@@ -1,0 +1,30 @@
+# Roadmap
+- [x] v1.8.101: terugkerende taken zonder vast uur correct markeren, bestaande openstaande taken eenmalig herstellen; 10 PHP-regressiecontroles, 14 JS-tests en syntaxcontrole van 64 PHP-bestanden; updatezip leveren (eigen PHP-installatie niet beschikbaar voor eind-tot-eindcontrole).
+- [x] Per terugkerende taak kiezen of ze in het maandoverzicht komt (v1.6.49)
+- [x] PDF-export van het maandoverzicht (taken + exacte datums) (v1.6.49)
+- [x] Extra kalenderfilters (status, type, zoeken) + kleuren instellen, bewaard op de server (v1.6.54)
+- [x] Mobiele kalenderfilters inklapbaar maken (v1.6.55)
+- [x] Bevestigd/nog te bevestigen filter ook voor terugkerende taken (v1.6.55)
+- [x] Controles uitvoeren en PHP-updatezip opleveren (PHP-syntax, vijf filtertests en browsercontrole met testtaken; eigen PHP-host niet beschikbaar)
+- [x] Snelle invoer leesbare kaarten, vensters sluiten (klik ernaast/Escape), vaste knoppenbalk (v1.8.30)
+- [x] Verzonden berichten en back-ups beheren/opschonen met pagina's, selectie en bewaarregels (v1.8.31)
+- [x] v1.8.32: klik in back-uplijst opende onterecht terugzet-melding
+- [x] v1.8.33: dag overzichtelijker (ingepland eerst, vaste/extra compact, + Taak knop)
+- [x] v1.8.34: prioriteit markeren met rode gloed
+- [x] v1.8.35: rode draaiende gloed alleen buiten het kader, niet erachter
+- [x] v1.8.36: live sync via lichte heartbeat op alle toestellen
+- [x] v1.8.57: geen tijd → geen "Hele dag" in app en geen uur in mail/push/Telegram
+- [x] v1.8.58: Telegram nieuwe taak zonder uur + bevestigingslink
+- [x] v1.8.63 (aangepaste versie van gebruiker) overgenomen als basis; Telegram in Verzonden berichten opnieuw toe te voegen
+
+- [x] v1.8.64: Telegram-berichten in Verzonden berichten (filter, teller, opnieuw proberen) + scrollpositie behouden bij terugkeren
+- [x] v1.8.65: terugkeren zonder verspringen (preloader, pagina in één keer op juiste plek)
+- [x] v1.8.66: taakanker, periode en geopende vaste/achterstallige lijsten behouden; wachten op alle lijsten/tellers; 14 tests en browsercontrole met vertraagde testgegevens (366 en 1280 px); updatezip geleverd en in project bewaard; eigen PHP-server niet beschikbaar
+- v1.8.67: medewerker moet taak eerst bevestigen, pas daarna afronden
+- [x] v1.8.68: Telegram-groepsmeldingen per soort aan/uit, direct of via wachtrij
+- [x] v1.8.70: Strobbo-tikklok bovenaan planning, per gebruiker aan te zetten in Team, verdwijnt na "Ingetikt"
+- [x] v1.8.71: tikklok als timer in bovenbalk, venster voor in/uittikken, geen blok meer op planning
+- [x] v1.8.72: meldingsvoorkeuren als compacte tabel met schakelaars per kanaal
+- [x] v1.8.73: Google Agenda: taken zonder tijd als hele dag, uitleg + mail-link op gsm
+- [x] v1.8.74: exportvenster op planning (Excel/PDF, periode, medewerker, status, inhoud)
+- [x] v1.8.75: rondleiding voor nieuwe gebruikers (automatisch 1x, opnieuw via gebruikersmenu)
