@@ -35,4 +35,15 @@ $txt = absence_weekly_text([
 ]);
 check('overzicht chronologisch en per week', strpos($txt, 'Week 47') < strpos($txt, 'Bart') && strpos($txt, 'Bart') < strpos($txt, 'Week 49') && strpos($txt, 'Week 49') < strpos($txt, 'Zoë'));
 
+$now = new DateTimeImmutable('2026-11-16 12:00:00', new DateTimeZone('UTC'));
+$sum = absence_queue_summary([
+    ['submitted_by' => 'a', 'user_name' => 'An', 'action' => 'create', 'send_after' => '2026-11-16 12:10:00'],
+    ['submitted_by' => 'a', 'user_name' => 'An', 'action' => 'update', 'send_after' => '2026-11-16 12:10:00'],
+    ['submitted_by' => 'b', 'user_name' => 'Bart', 'action' => 'create', 'send_after' => '2026-11-16 11:58:00'],
+], $now);
+check('wachtrij: 2 mails (per indiener), 3 afwezigheden', $sum['count'] === 2 && $sum['items'] === 3);
+check('wachtrij: eerstvolgende eerst, over tijd = 0 s', $sum['groups'][0]['submitter'] === 'Bart' && $sum['groups'][0]['seconds_left'] === 0);
+check('wachtrij: 10 min resterend voor An', $sum['groups'][1]['seconds_left'] === 600 && $sum['groups'][1]['count'] === 2);
+check('wachtrij leeg', absence_queue_summary([], $now)['count'] === 0 && absence_queue_summary([], $now)['next_send_at'] === null);
+
 exit($fail ? 1 : 0);

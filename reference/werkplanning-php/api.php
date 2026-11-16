@@ -23,7 +23,7 @@ if ($method !== 'GET') {
     register_shutdown_function(static function () use ($action): void {
         $code = http_response_code();
         if (is_int($code) && $code >= 400) { return; }
-        if (preg_match('/^(webauthn|push-|account-|admin-test|admin-telegram-test|update-|backup-download|notifications-read|overdue-seen|monthly-seen|geocode)/', $action)) { return; }
+        if (preg_match('/^(webauthn|push-|account-|admin-absence-queue$|admin-test|admin-telegram-test|update-|backup-download|notifications-read|overdue-seen|monthly-seen|geocode)/', $action)) { return; }
         bump_change();
     });
     // 1.8.86: activiteitenlog voor de beheerder.
@@ -1627,6 +1627,16 @@ switch ($action) {
         json_out(['ok' => true, 'result' => $r]);
     }
 
+    case 'admin-absence-queue': {
+        require_admin(true);
+        header('Cache-Control: no-store');
+        json_out(absence_queue_status());
+    }
+    case 'admin-absence-queue-flush': {
+        require_admin(true);
+        if ($method !== 'POST') json_error('POST vereist');
+        json_out(['ok' => true, 'sent' => absence_queue_flush()] + absence_queue_status());
+    }
     case 'admin-absence-mail-test': {
         $me = require_admin(true);
         $in = json_input();

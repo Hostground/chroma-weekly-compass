@@ -210,6 +210,9 @@ function layout_footer(array $scripts = []): void
 <script src="/assets/zoeken.js?v=<?= e(app_version()) ?>"></script>
 <script src="/assets/feedback.js?v=<?= e(app_version()) ?>"></script>
 <script src="/assets/rondleiding.js?v=<?= e(app_version()) ?>"></script>
+<?php if (is_admin()): ?>
+<script src="/assets/mail-queue.js?v=<?= e(app_version()) ?>"></script>
+<?php endif; ?>
 <?php if (has_permission('tikklok')): ?>
 <script>window.TIKKLOK = <?= json_encode(tikklok_state((string) user_id()) + ['url' => TIKKLOK_URL, 'autoOpen' => (string) ($_GET['page'] ?? 'planning') === 'planning'], JSON_UNESCAPED_SLASHES) ?>;</script>
 <script src="/assets/tikklok.js?v=<?= e(app_version()) ?>"></script>

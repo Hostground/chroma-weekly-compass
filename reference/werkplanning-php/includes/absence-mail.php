@@ -114,6 +114,46 @@ function absence_weekly_text(array $items): string
     return $out === '' ? "Er zijn de komende 30 dagen geen afwezigheden.\n" : $out . "\n";
 }
 
+/**
+ * 1.10.19: samenvatting van de wachtrij voor het statusbakje (pure functie).
+ * $rows: [submitted_by, user_name, action, send_after (UTC 'Y-m-d H:i:s')].
+ */
+function absence_queue_summary(array $rows, DateTimeImmutable $nowUtc): array
+{
+    $groups = [];
+    foreach ($rows as $r) {
+        $k = (string) $r['submitted_by'];
+        if (!isset($groups[$k])) $groups[$k] = ['submitter' => (string) ($r['user_name'] ?? 'Iemand'), 'count' => 0, 'actions' => [], 'send_after' => (string) $r['send_after']];
+        $groups[$k]['count']++;
+        $groups[$k]['actions'][(string) $r['action']] = true;
+        if ((string) $r['send_after'] < $groups[$k]['send_after']) $groups[$k]['send_after'] = (string) $r['send_after'];
+    }
+    $utc = new DateTimeZone('UTC');
+    $out = [];
+    foreach ($groups as $g) {
+        $at = new DateTimeImmutable($g['send_after'], $utc);
+        $out[] = ['submitter' => $g['submitter'], 'count' => $g['count'], 'actions' => array_keys($g['actions']),
+                  'send_at' => $at->format('Y-m-d\\TH:i:s\\Z'), 'seconds_left' => max(0, $at->getTimestamp() - $nowUtc->getTimestamp())];
+    }
+    usort($out, static fn($a, $b) => strcmp($a['send_at'], $b['send_at']));
+    return ['count' => count($out), 'items' => count($rows), 'next_send_at' => $out[0]['send_at'] ?? null, 'groups' => $out];
+}
+
+function absence_queue_status(): array
+{
+    ensure_absence_mail_tables();
+    $rows = db_all('SELECT q.submitted_by, q.action, q.send_after, u.full_name AS user_name FROM absence_queue q LEFT JOIN users u ON u.id = q.submitted_by');
+    return absence_queue_summary($rows, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+}
+
+/** Beheerder: alles in de wachtrij meteen versturen. */
+function absence_queue_flush(): int
+{
+    ensure_absence_mail_tables();
+    db_run('UPDATE absence_queue SET send_after = UTC_TIMESTAMP() - INTERVAL 1 SECOND');
+    return absence_queue_process_due();
+}
+
 /* ---------- Wachtrij ---------- */
 
 /** Zet een afwezigheid in de wachtrij (bij invoer of wijziging). */
