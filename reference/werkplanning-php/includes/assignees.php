@@ -29,6 +29,48 @@ function ensure_assignee_tables(): void
         // Bestaande bevestigde taken: alle medewerkers als bevestigd overnemen.
         db_run('UPDATE task_assignees ta JOIN tasks t ON t.id = ta.task_id SET ta.confirmed_at = t.confirmed_at WHERE t.confirmed_at IS NOT NULL');
     }
+    // 1.9.2: afwijkende uren per medewerker (NULL = volgt de taak).
+    if (!db_one("SHOW COLUMNS FROM task_assignees LIKE 'custom_starts_at'")) {
+        db_run('ALTER TABLE task_assignees ADD COLUMN custom_starts_at DATETIME NULL, ADD COLUMN custom_ends_at DATETIME NULL');
+    }
+}
+
+/** Valideert {uid: {starts_at, ends_at}} (lokale tijd) naar UTC; enkel geselecteerde medewerkers. */
+function clean_assignee_times(array $in, array $ids, bool $allDay): array
+{
+    $out = [];
+    if ($allDay || count($ids) < 2 || !isset($in['assignee_times']) || !is_array($in['assignee_times'])) return $out;
+    foreach ($in['assignee_times'] as $uid => $v) {
+        if (!in_array((string) $uid, $ids, true) || !is_array($v)) continue;
+        $s = local_to_utc((string) ($v['starts_at'] ?? ''));
+        $e = local_to_utc((string) ($v['ends_at'] ?? ''));
+        if ($s && $e && $e > $s) $out[(string) $uid] = [$s, $e];
+    }
+    return $out;
+}
+
+/** Slaat afwijkende uren op; medewerkers zonder afwijking volgen de taak. */
+function set_task_assignee_times(string $taskId, array $times): void
+{
+    ensure_assignee_tables();
+    db_run('UPDATE task_assignees SET custom_starts_at = NULL, custom_ends_at = NULL WHERE task_id = ?', [$taskId]);
+    foreach ($times as $uid => [$s, $e]) {
+        db_run('UPDATE task_assignees SET custom_starts_at = ?, custom_ends_at = ? WHERE task_id = ? AND user_id = ?', [$s, $e, $taskId, (string) $uid]);
+    }
+}
+
+/** Map task_id => [user_id => [starts, ends]] (UTC) voor alle afwijkende uren. */
+function task_assignee_times_map(): array
+{
+    static $map = null;
+    if ($map === null) {
+        $map = [];
+        ensure_assignee_tables();
+        foreach (db_all('SELECT task_id, user_id, custom_starts_at, custom_ends_at FROM task_assignees WHERE custom_starts_at IS NOT NULL AND custom_ends_at IS NOT NULL') as $r) {
+            $map[$r['task_id']][(string) $r['user_id']] = [$r['custom_starts_at'], $r['custom_ends_at']];
+        }
+    }
+    return $map;
 }
 
 /** Map user_id => bool (bevestigd) voor één taak. */

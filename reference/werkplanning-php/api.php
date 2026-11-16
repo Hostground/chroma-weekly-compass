@@ -9,10 +9,12 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($action === 'changes') {
     // Heartbeat: alleen een klein wijzigingsnummer, geen database, geen sessie-lock.
     $who = current_user();
+    // 1.10.4: vers beveiligingstoken meesturen zodat open schermen nooit verouderen.
+    $tok = $who ? csrf_token() : null;
     if (function_exists('session_write_close')) { @session_write_close(); }
     if (!$who) { json_out(['error' => 'Niet ingelogd'], 401); }
     header('Cache-Control: no-store');
-    json_out(['v' => get_change()]);
+    json_out(['v' => get_change(), 'csrf' => $tok]);
 }
 
 if ($method !== 'GET') {
@@ -119,7 +121,13 @@ function task_row_out(array $t, array $names): array
         'assignee_ids' => ($ids = task_assignee_ids_cached($t)),
         'assignee_confirmed' => ($conf = task_assignee_confirmations_cached($t)),
         'assignees' => array_map(static fn($id) => ['id' => $id, 'name' => $names[$id] ?? 'Onbekend', 'confirmed' => (bool) ($conf[(string) $id] ?? false)], $ids),
-        'assignee_name' => $ids ? names_for($ids, $names) : '',
+        'assignee_times' => ($times = array_map(static fn($p) => ['starts_at' => utc_to_iso($p[0]), 'ends_at' => utc_to_iso($p[1])], task_assignee_times_map()[$t['id']] ?? [])),
+        'assignee_name' => $ids ? implode(', ', array_map(static function ($id) use ($names, $times) {
+            $n = $names[$id] ?? 'Onbekend';
+            if (!isset($times[$id])) return $n;
+            $f = static fn($iso) => (new DateTimeImmutable((string) $iso))->setTimezone(app_timezone())->format('H:i');
+            return $n . ' (' . $f($times[$id]['starts_at']) . '–' . $f($times[$id]['ends_at']) . ')';
+        }, $ids)) : '',
         'created_by' => $t['created_by'],
         'creator_name' => $t['created_by'] ? ($names[$t['created_by']] ?? '') : '',
         'from_report' => isset(report_task_ids()[$t['id']]),
@@ -280,6 +288,9 @@ switch ($action) {
             json_error('Niet gevonden.', 404);
         }
         $id = recurring_save(recurring_clean_input($in), $id, (string) $user['id']);
+        if (array_key_exists('created_by', $in) && ($pid = valid_planner_id($in['created_by']))) {
+            recurring_set_planner([$id], $pid);
+        }
         $made = recurring_generate($id);
         json_out(['ok' => true, 'id' => $id, 'created' => $made]);
     }
@@ -420,6 +431,7 @@ switch ($action) {
         } elseif ($target !== $user['id']) {
             notif_add($target, 'absence', 'Afwezigheid ingepland', absence_label($row), $actor);
         }
+        absence_queue_add($id, (string) $user['id'], 'create');
         json_out(['ok' => true, 'id' => $id, 'status' => $status]);
     }
 
@@ -478,6 +490,7 @@ switch ($action) {
         } elseif ($target !== $user['id']) {
             notif_add($target, 'absence', 'Afwezigheid gewijzigd', absence_label($row), $actor);
         }
+        absence_queue_add((string) $a['id'], (string) $user['id'], 'update');
         json_out(['ok' => true, 'id' => $a['id'], 'status' => $status]);
     }
 
@@ -522,7 +535,7 @@ switch ($action) {
         if ($q !== '' && $textOnly && $want('todos')) {
             ensure_report_tables();
             $w = ['(title LIKE ? OR description LIKE ?)', 'is_report = 0']; $p = [$like, $like];
-            if (!is_planner()) { $w[] = '(assigned_to IS NULL OR assigned_to = ?)'; $p[] = user_id(); }
+            if (!is_planner()) { $w[] = '(assigned_to IS NULL OR assigned_to = ? OR FIND_IN_SET(?, assignee_ids))'; $p[] = user_id(); $p[] = user_id(); }
             if ($person !== '') { $w[] = 'assigned_to = ?'; $p[] = $person; }
             foreach (db_all('SELECT id, title, is_done, assigned_to FROM todo_items WHERE ' . implode(' AND ', $w) . ' ORDER BY is_done, position LIMIT ' . ($limit + 1), $p) as $r) {
                 $out['todos'][] = ['id' => $r['id'], 'title' => $r['title'], 'done' => (bool) $r['is_done'], 'who' => $r['assigned_to'] ? ($names[$r['assigned_to']] ?? '') : 'Hele team'];
@@ -611,7 +624,12 @@ switch ($action) {
         $needsConfirm = !empty($in['requires_confirmation']);
         if (is_planner()) {
             // 1.8.38: niet toewijzen aan iemand die afwezig is.
-            assert_assignees_available($assigneeIds, $starts, $ends);
+            // 1.9.2: afwezigheid per medewerker op diens eigen uren controleren.
+            $assigneeTimes = clean_assignee_times($in, $assigneeIds, $allDay === 1);
+            foreach ($assigneeIds as $aid) {
+                [$cs, $ce] = $assigneeTimes[$aid] ?? [$starts, $ends];
+                assert_assignees_available([$aid], $cs, $ce);
+            }
         }
 
         if ($id) {
@@ -632,9 +650,14 @@ switch ($action) {
                 'UPDATE tasks SET title = ?, description = ?, starts_at = ?, ends_at = ?, status = ?, address = ?, latitude = ?, longitude = ?, assignee_id = ? WHERE id = ?',
                 [$title, (string) ($in['description'] ?? ''), $starts, $ends, $status, $address, $lat, $lng, $assignee, $id]
             );
+            // 1.10.9: planner ("ingepland door") enkel aanpassen als er bewust iets gekozen is.
+            if (array_key_exists('created_by', $in) && ($pid = valid_planner_id($in['created_by']))) {
+                db_run('UPDATE tasks SET created_by = ? WHERE id = ?', [$pid, $id]);
+            }
             if ($status === 'done') avant_on_task_done($task, $user);
             $oldIds = task_assignee_ids($task);
             $added = set_task_assignees((string) $id, $assigneeIds);
+            set_task_assignee_times((string) $id, $assigneeTimes ?? []);
             apply_task_confirmation_mode((string) $id, $needsConfirm, (string) $user['id'], (int) ($task['requires_confirmation'] ?? 1) === 1);
             foreach (array_diff($oldIds, $assigneeIds) as $gone) {
                 // Taak ging naar iemand anders: uit de wachtrij van de vorige medewerker halen.
@@ -662,6 +685,7 @@ switch ($action) {
         db_run('UPDATE tasks SET category = ? WHERE id = ?', [$category, $newId]);
         db_run('UPDATE tasks SET map_points = ? WHERE id = ?', [$mapPoints, $newId]);
         set_task_assignees($newId, $assigneeIds);
+        set_task_assignee_times($newId, $assigneeTimes ?? []);
         apply_task_confirmation_mode($newId, $needsConfirm, (string) $user['id'], null);
         $fresh = db_one('SELECT * FROM tasks WHERE id = ?', [$newId]);
         foreach ($assigneeIds as $uid) {
@@ -871,6 +895,11 @@ switch ($action) {
     }
 
     /* ---------- Mensen ---------- */
+    case 'planners': {
+        require_planner(true);
+        json_out(planner_list());
+    }
+
     case 'profiles': {
         require_login(true);
         json_out(db_all("SELECT id, full_name, email, phone FROM users WHERE deactivated_at IS NULL AND id NOT IN (SELECT user_id FROM user_roles WHERE role = 'admin') ORDER BY full_name"));
@@ -894,10 +923,25 @@ switch ($action) {
 
     case 'photo-upload': {
         $user = require_login(true);
+        // 1.10.13: te grote upload → PHP gooit POST én FILES weg; geef dan een duidelijke melding.
+        if (empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            json_error('De foto is te groot voor de server (max. ' . ini_get('post_max_size') . '). Herlaad de pagina en probeer opnieuw.', 413);
+        }
         $taskId = (string) ($_POST['task'] ?? '');
         $task = db_one('SELECT * FROM tasks WHERE id = ?', [$taskId]);
         if (!$task || !can_access_task($task)) {
             json_error('Taak niet gevonden.', 404);
+        }
+        $upErr = (int) ($_FILES['photo']['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($upErr !== UPLOAD_ERR_OK) {
+            [$msg, $code] = match ($upErr) {
+                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => ['De foto is te groot voor de server (max. ' . ini_get('upload_max_filesize') . ').', 413],
+                UPLOAD_ERR_PARTIAL => ['De foto kwam maar half aan. Controleer je verbinding en probeer opnieuw.', 400],
+                UPLOAD_ERR_NO_FILE => ['Geen bestand ontvangen.', 400],
+                UPLOAD_ERR_NO_TMP_DIR, UPLOAD_ERR_CANT_WRITE => ['De server kon de foto niet tijdelijk opslaan. Meld dit aan de beheerder.', 500],
+                default => ['Uploaden mislukte (code ' . $upErr . ').', 400],
+            };
+            json_error($msg, $code);
         }
         if (empty($_FILES['photo']['tmp_name'])) {
             json_error('Geen bestand ontvangen.');
@@ -908,7 +952,7 @@ switch ($action) {
         }
         $info = @getimagesize((string) $file['tmp_name']);
         if ($info === false) {
-            json_error('Dit is geen afbeelding.');
+            json_error('Dit fotoformaat wordt niet herkend (bv. HEIC). Kies een JPG- of PNG-foto, of zet op iPhone Instellingen › Camera › Formaten op "Meest compatibel".');
         }
         $ext = match ($info['mime']) {
             'image/png' => 'png',
@@ -1192,6 +1236,7 @@ switch ($action) {
         foreach (array_slice($changes, 0, 50) as $c) {
             $k = (string) ($c['kind'] ?? ''); $ch = (string) ($c['channel'] ?? '');
             if (!isset(NOTIFY_KINDS[$k]) || !isset(NOTIFY_CHANNELS[$ch])) json_error('Ongeldige meldingsvoorkeur.');
+            if ($ch === 'email' && isset(user_mail_locks((string) $me['id'])[$k])) continue;
             $prefs[$k][$ch] = !empty($c['on']);
         }
         db_run('UPDATE users SET notify_prefs = ? WHERE id = ?', [json_encode($prefs), $me['id']]);
@@ -1322,6 +1367,32 @@ switch ($action) {
         $any = false;
         foreach ($result as $r) { if ($r['ok']) $any = true; }
         json_out(['ok' => true, 'result' => $result, 'password' => $any ? null : $password]);
+    }
+
+    case 'user-mail-prefs-get': {
+        require_admin(true);
+        $uid = (string) (json_input()['userId'] ?? '');
+        $u = db_one('SELECT id, full_name FROM users WHERE id = ?', [$uid]);
+        if (!$u) json_error('Gebruiker niet gevonden.', 404);
+        $planner = (bool) db_one("SELECT 1 FROM user_roles WHERE user_id = ? AND role IN ('admin','planner')", [$uid]);
+        $prefs = user_prefs($uid); $locks = user_mail_locks($uid);
+        $kinds = [];
+        foreach (NOTIFY_KINDS as $k => $def) {
+            if (!notify_kind_visible($def['who'], $uid, $planner)) continue;
+            $kinds[] = ['kind' => $k, 'label' => $def['label'], 'own' => !empty($prefs[$k]['email']), 'lock' => $locks[$k] ?? ''];
+        }
+        json_out(['name' => $u['full_name'], 'kinds' => $kinds]);
+    }
+
+    case 'user-mail-prefs-save': {
+        require_admin(true);
+        ensure_account_columns();
+        $in = json_input();
+        $uid = (string) ($in['userId'] ?? '');
+        if (!db_one('SELECT id FROM users WHERE id = ?', [$uid])) json_error('Gebruiker niet gevonden.', 404);
+        $locks = clean_mail_locks($in['locks'] ?? []);
+        db_run('UPDATE users SET notify_admin = ? WHERE id = ?', [$locks ? json_encode($locks) : null, $uid]);
+        json_out(['ok' => true]);
     }
 
     case 'admin-user-message': {
@@ -1808,7 +1879,8 @@ switch ($action) {
         $where = '';
         if (!is_planner()) {
             // Medewerkers zien de teamlijst, hun eigen taken en hun eigen meldingen.
-            $where = ' WHERE (is_report = 0 AND (assigned_to IS NULL OR assigned_to = ?)) OR (is_report = 1 AND created_by = ?)';
+            $where = ' WHERE (is_report = 0 AND (assigned_to IS NULL OR assigned_to = ? OR FIND_IN_SET(?, assignee_ids))) OR (is_report = 1 AND created_by = ?)';
+            $params[] = user_id();
             $params[] = user_id();
             $params[] = user_id();
         }
@@ -1838,7 +1910,8 @@ switch ($action) {
                 'completed_by' => $r['completed_by'],
                 'completed_name' => $r['completed_by'] ? ($names[$r['completed_by']] ?? '') : '',
                 'assigned_to' => $r['assigned_to'],
-                'assigned_name' => $r['assigned_to'] ? ($names[$r['assigned_to']] ?? '') : '',
+                'assigned_ids' => ($aids = array_values(array_filter(array_unique(array_merge($r['assigned_to'] ? [(string) $r['assigned_to']] : [], explode(',', (string) ($r['assignee_ids'] ?? ''))))))),
+                'assigned_name' => implode(' & ', array_filter(array_map(static fn($u) => $names[$u] ?? '', $aids))),
                 'is_priority' => (bool) (int) ($r['is_priority'] ?? 0),
             ];
         }, $rows));
@@ -2030,7 +2103,8 @@ switch ($action) {
         if (!$todo) {
             json_error('Taak niet gevonden.', 404);
         }
-        if (!is_planner() && $todo['assigned_to'] !== null && $todo['assigned_to'] !== user_id()) {
+        $todoIds = array_values(array_filter(array_merge($todo['assigned_to'] !== null ? [(string) $todo['assigned_to']] : [], explode(',', (string) ($todo['assignee_ids'] ?? '')))));
+        if (!is_planner() && $todoIds && !in_array((string) user_id(), $todoIds, true)) {
             json_error('Geen toegang.', 403);
         }
         if (!is_planner() && (int) ($todo['is_report'] ?? 0) === 1) {

@@ -1,0 +1,38 @@
+<?php
+declare(strict_types=1);
+
+// Run: php tests/absence-mail.test.php — pure regels van de afwezigheidsmails (1.10.17).
+function db_run(string $sql, array $p = []): void {}
+require __DIR__ . '/../includes/absence-mail.php';
+
+$fail = 0;
+function check(string $name, bool $ok): void { global $fail; echo ($ok ? 'ok   ' : 'FAIL ') . $name . "\n"; if (!$ok) $fail++; }
+
+$yes = static fn(string $id): bool => $id !== 'p3';
+check('planner die eigen verlof ingeeft krijgt geen mail, collega wel',
+    absence_mail_recipients(['p1', 'p2', 'p3'], 'p1', $yes) === ['p2']);
+check('medewerker als indiener: alle planners met melding aan',
+    absence_mail_recipients(['p1', 'p2', 'p3'], 'staff', $yes) === ['p1', 'p2']);
+
+$utc = new DateTimeZone('UTC');
+check('wachtrij wacht 15 minuten',
+    absence_queue_send_after(new DateTimeImmutable('2026-11-16 10:00:00', $utc)) === '2026-11-16 10:15:00');
+
+$bxl = new DateTimeZone('Europe/Brussels');
+check('maandag 07:59 nog niet', !absence_weekly_is_due(new DateTimeImmutable('2026-11-16 07:59', $bxl)));
+check('maandag 08:00 wel', absence_weekly_is_due(new DateTimeImmutable('2026-11-16 08:00', $bxl)));
+check('dinsdag niet', !absence_weekly_is_due(new DateTimeImmutable('2026-11-17 09:00', $bxl)));
+check('weeksleutel ISO-week', absence_week_key(new DateTimeImmutable('2026-11-16 08:00', $bxl)) === '2026W47');
+
+$line = absence_mail_line(['user_name' => 'Jan', 'from' => '2026-11-20', 'to' => '2026-11-21', 'part' => 'morning', 'start_time' => '07:00', 'end_time' => '12:00', 'reason' => 'Vakantie', 'status' => 'pending']);
+check('regel bevat naam, data, dagdeel, reden en status', $line === "  Jan: 20-11-2026 t/m 21-11-2026 · Voormiddag · Vakantie (Ter goedkeuring)\n");
+$custom = absence_mail_line(['user_name' => 'An', 'from' => '2026-11-20', 'to' => '2026-11-20', 'part' => 'custom', 'start_time' => '09:00', 'end_time' => '11:00', 'reason' => null, 'status' => 'approved']);
+check('specifieke uren tonen de uren', $custom === "  An: 20-11-2026 · 09:00 – 11:00 (Goedgekeurd)\n");
+
+$txt = absence_weekly_text([
+    ['user_name' => 'Zoë', 'from' => '2026-11-30', 'to' => '2026-11-30', 'part' => 'full', 'start_time' => '', 'end_time' => '', 'reason' => '', 'status' => 'approved'],
+    ['user_name' => 'Bart', 'from' => '2026-11-18', 'to' => '2026-11-18', 'part' => 'full', 'start_time' => '', 'end_time' => '', 'reason' => '', 'status' => 'approved'],
+]);
+check('overzicht chronologisch en per week', strpos($txt, 'Week 47') < strpos($txt, 'Bart') && strpos($txt, 'Bart') < strpos($txt, 'Week 49') && strpos($txt, 'Week 49') < strpos($txt, 'Zoë'));
+
+exit($fail ? 1 : 0);

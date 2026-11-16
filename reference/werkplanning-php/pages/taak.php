@@ -34,7 +34,10 @@ if (is_planner()) {
 $recurring = db_one('SELECT r.id, r.title FROM recurring_task_occurrences o JOIN recurring_tasks r ON r.id = o.recurring_task_id WHERE o.task_id = ?', [$task['id']]);
 
 layout_header($task['title'], '', $actions, $task['title']);
+require_once __DIR__ . '/../includes/digest.php';
+require_once __DIR__ . '/../includes/share.php';
 ?>
+<script>window.WP_SHARE = <?= json_encode(['title' => 'Taak: ' . $task['title'], 'url' => '/?page=taak&id=' . rawurlencode((string) $task['id']) . '&s=' . share_sig((string) $task['id'])], JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>;</script>
 <div class="grid-2">
   <div class="stack">
     <div class="card"><div class="card-body">
@@ -100,10 +103,13 @@ layout_header($task['title'], '', $actions, $task['title']);
 
     <div class="card"><div class="card-body">
       <h2 class="section-title">Foto's</h2>
-      <div class="row" style="margin-bottom:.75rem">
-        <label class="btn btn-outline btn-sm" for="photo-input"><?= icon('image-plus') ?>Foto toevoegen</label>
-        <input id="photo-input" type="file" accept="image/*" capture="environment" class="hidden">
+      <div class="row photo-actions" style="margin-bottom:.75rem">
+        <label class="btn btn-outline btn-sm" for="photo-camera"><?= icon('camera') ?>Foto maken</label>
+        <input id="photo-camera" type="file" accept="image/*" capture="environment" class="hidden" data-photo-input>
+        <label class="btn btn-outline btn-sm" for="photo-gallery"><?= icon('image-plus') ?>Uit galerij</label>
+        <input id="photo-gallery" type="file" accept="image/*" multiple class="hidden" data-photo-input>
       </div>
+      <p id="photo-status" class="photo-status" role="status" aria-live="polite" hidden></p>
       <div id="photos" class="photos"></div>
     </div></div>
   </div>

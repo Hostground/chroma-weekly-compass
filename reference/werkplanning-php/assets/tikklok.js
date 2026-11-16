@@ -99,13 +99,9 @@
     modal.innerHTML =
       '<div class="tik-dialog card" role="dialog" aria-modal="true" aria-label="Strobbo tikklok">' +
       '<div class="tik-head"><strong>' + (action === 'in' ? 'Intikken' : action === 'out' ? 'Uittikken' : 'Tikklok') + '</strong>' +
-      '<button type="button" class="notif-close" data-tik-close aria-label="Sluiten">&times;</button></div>' +
+      '<button type="button" class="tik-close" data-tik-close aria-label="Sluiten">&times;</button></div>' +
       '<iframe class="tik-frame" title="Strobbo tikklok" allow="camera; geolocation"></iframe>' +
-      '<div class="tik-actions">' +
-      (action ? '<span class="tik-hint">Wordt vanzelf geregistreerd</span>' : '') +
-      '<a class="btn btn-outline btn-sm" target="_blank" rel="noopener">Nieuw venster</a>' +
-      (action ? '<button type="button" class="btn btn-outline btn-sm tik-manual" data-tik-confirm>' + (action === 'in' ? 'Ingetikt ✓' : 'Uitgetikt ✓') + '</button>' : '') +
-      '</div></div>';
+      '</div>';
     const frame = modal.querySelector('iframe');
     frame.addEventListener('load', () => {
       loads++;
@@ -113,13 +109,10 @@
       if (touched && loads > 1 && action) { clearTimeout(autoTimer); autoTimer = setTimeout(register, 2000); }
     });
     frame.src = T.url;
-    modal.querySelector('a').href = T.url;
     document.body.appendChild(modal);
     document.addEventListener('keydown', onKey);
     window.addEventListener('blur', onBlur);
     modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-tik-close]')) close(); });
-    const c = modal.querySelector('[data-tik-confirm]');
-    if (c) c.addEventListener('click', register);
   }
   btn.addEventListener('click', open);
   if (!state.in_at && T.autoOpen) open();

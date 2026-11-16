@@ -62,7 +62,29 @@
     }
   }
 
-  async function apiNet(action, opts) {
+  // 1.10.4: verlopen beveiligingstoken stil vernieuwen en de actie één keer herhalen.
+  async function refreshCsrf() {
+    try {
+      const r = await fetch('/?api=changes', { cache: 'no-store', credentials: 'same-origin' });
+      const d = await r.json();
+      if (d && d.csrf) { APP.csrf = d.csrf; return true; }
+    } catch (e) {}
+    return false;
+  }
+  window.WP_refreshCsrf = refreshCsrf;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCsrf(); });
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted) refreshCsrf(); });
+
+  async function apiNet(action, opts, retried) {
+    if (!retried && (opts.method || 'GET') !== 'GET') {
+      const probe = await fetch('/?api=' + action, {
+        method: opts.method,
+        headers: Object.assign({ 'X-CSRF-Token': APP.csrf }, opts.body ? { 'Content-Type': 'application/json' } : {}),
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+      });
+      if (probe.status === 419 && await refreshCsrf()) return apiNet(action, opts, true);
+      return parseApi(action, probe);
+    }
     const res = await fetch('/?api=' + action, {
       method: opts.method || 'GET',
       headers: Object.assign(
@@ -71,6 +93,10 @@
       ),
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
+    return parseApi(action, res);
+  }
+
+  async function parseApi(action, res) {
     const text = await res.text();
     let data = null, bad = false;
     if (text.trim() !== '') { try { data = JSON.parse(text); } catch (e) { bad = true; } }
@@ -190,14 +216,16 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initOffline); else initOffline();
 
   async function uploadNet(action, formData) {
-    const res = await fetch('/?api=' + action, {
+    const send = () => fetch('/?api=' + action, {
       method: 'POST',
       headers: { 'X-CSRF-Token': APP.csrf },
       body: formData,
     });
+    let res = await send();
+    if (res.status === 419 && await refreshCsrf()) res = await send();
     markOnline();
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error((data && data.error) || 'Uploaden mislukte.');
+    if (!res.ok) throw new Error((data && data.error) || (res.status === 413 ? 'Het bestand is te groot voor de server.' : 'Uploaden mislukte (fout ' + res.status + ').'));
     return data;
   }
 
@@ -361,6 +389,7 @@
             <span class="muted duration-label">Duur:</span>
             ${DURATIONS.map((d) => `<button type="button" class="btn btn-outline btn-chip" data-duration="${d.minutes}">${d.label}</button>`).join('')}
           </div>
+          <div id="f-per-person" class="per-person hidden"></div>
         </div>
         <div class="task-extras">
           <button type="button" class="link-btn" id="f-desc-toggle">+ Omschrijving</button>
@@ -387,6 +416,7 @@
           <span class="switch"><input type="checkbox" id="f-confirm" role="switch" ${task && task.requires_confirmation ? 'checked' : ''}><span class="switch-track"></span></span>
           <span><strong>Bevestiging vragen aan medewerkers</strong><small>Medewerkers moeten deze taak bevestigen.</small></span>
         </label>
+        ${task && ['admin', 'planner'].includes(APP.role) ? window.WP.plannerFold(task.created_by, task.creator_name) : ''}
         <div class="modal-actions">
           ${task ? '<button type="button" class="btn btn-ghost btn-danger" id="f-delete">Verwijderen</button>' : ''}
           <button type="button" class="btn btn-ghost" id="f-cancel">Annuleren</button>
@@ -530,7 +560,52 @@
 
     const timedBox = $('#f-timed');
     const timedWrap = $('#f-timed-wrap');
-    const syncTimed = () => timedWrap.classList.toggle('hidden', !timedBox.checked);
+    /* 1.9.2: afwijkende uren per medewerker (enkel bij vast tijdstip en 2+ medewerkers). */
+    const perPerson = $('#f-per-person');
+    const personOverrides = {};
+    if (task && task.assignee_times) {
+      Object.entries(task.assignee_times).forEach(([uid, v]) => {
+        personOverrides[uid] = { start: nearestQuarter(toTimeValue(new Date(v.starts_at))), end: nearestQuarter(toTimeValue(new Date(v.ends_at))) };
+      });
+    }
+    const checkedIds = () => [...backdrop.querySelectorAll('#f-assignees input:checked')].map((i) => i.value);
+    const generalTimes = () => ({ start: startSelect.value, end: endSelect.value });
+    const renderPerPerson = () => {
+      const ids = checkedIds();
+      const active = window.WP.perPersonTimesActive(timedBox.checked, ids.length);
+      perPerson.classList.toggle('hidden', !active);
+      if (!active) { perPerson.innerHTML = ''; return; }
+      const g = generalTimes();
+      perPerson.innerHTML = '<p class="per-person-title muted">Uren per medewerker</p>' + ids.map((uid) => {
+        const p = profiles.find((x) => x.id === uid) || {};
+        const t = window.WP.personTimes(g, personOverrides, uid);
+        const custom = Boolean(personOverrides[uid]);
+        return `<div class="per-person-row${custom ? ' is-custom' : ''}" data-uid="${uid}">
+          <span class="per-person-name">${escapeHtml(p.full_name || p.email || 'Onbekend')}</span>
+          <select data-pp="start" aria-label="Starttijd">${timeOptionsHtml(t.start)}</select>
+          <span class="muted">–</span>
+          <select data-pp="end" aria-label="Eindtijd">${timeOptionsHtml(t.end)}</select>
+          <button type="button" class="link-btn per-person-reset${custom ? '' : ' is-hidden'}" data-pp-reset title="Terug naar algemene tijd" aria-label="Terug naar algemene tijd">↺</button>
+        </div>`;
+      }).join('');
+    };
+    perPerson.addEventListener('change', (ev) => {
+      const row = ev.target.closest('[data-uid]');
+      if (!row) return;
+      personOverrides[row.dataset.uid] = { start: row.querySelector('[data-pp="start"]').value, end: row.querySelector('[data-pp="end"]').value };
+      renderPerPerson();
+    });
+    perPerson.addEventListener('click', (ev) => {
+      const row = ev.target.closest('[data-pp-reset]') && ev.target.closest('[data-uid]');
+      if (!row) return;
+      delete personOverrides[row.dataset.uid];
+      renderPerPerson();
+    });
+    $('#f-assignees').addEventListener('change', renderPerPerson);
+    [startSelect, endSelect, dateInput].forEach((el) => el.addEventListener('change', renderPerPerson));
+    backdrop.querySelectorAll('[data-duration]').forEach((btn) => btn.addEventListener('click', renderPerPerson));
+
+    const syncTimed = () => { timedWrap.classList.toggle('hidden', !timedBox.checked); renderPerPerson(); };
     timedBox.addEventListener('change', syncTimed);
     syncTimed();
 
@@ -704,8 +779,10 @@
     if (!task && !category && window.WP.guessTaskCategory && $('#f-title').value) category = window.WP.guessTaskCategory($('#f-title').value, '');
     showCat(!catManual);
 
+    const plannerPick = window.WP.bindPlannerFold(backdrop);
     $('#f-save').addEventListener('click', async () => {
       const body = {
+        created_by: plannerPick(),
         category: (() => { const n = document.getElementById('f-cat-new'); return (n && n.value.trim() && !catPop.classList.contains('hidden')) ? n.value.trim() : category; })(),
         id: task ? task.id : null,
         title: $('#f-title').value.trim(),
@@ -714,6 +791,7 @@
         ends_at: timedBox.checked ? endDateValue + 'T' + endSelect.value : dateInput.value + 'T' + pad2(dayEnd) + ':00',
         all_day: !timedBox.checked,
         assignee_ids: [...document.querySelectorAll('#f-assignees input:checked')].map((i) => i.value),
+        assignee_times: window.WP.perPersonTimesActive(timedBox.checked, checkedIds().length) ? window.WP.personTimesPayload(generalTimes(), personOverrides, checkedIds(), dateInput.value) : {},
         status: task ? task.status : 'planned',
         address: task && task.address ? task.address : null,
         latitude: points.length ? points[0].lat : null, longitude: points.length ? points[0].lng : null,
@@ -1297,7 +1375,7 @@
     box.hidden = true;
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
-    box.innerHTML = '<button type="button" class="lb-close" aria-label="Sluiten">&times;</button><button type="button" class="lb-reset" aria-label="Zoom herstellen">1×</button><button type="button" class="lb-nav lb-prev" aria-label="Vorige foto">&#8249;</button><img alt="Foto groot"><button type="button" class="lb-nav lb-next" aria-label="Volgende foto">&#8250;</button><span class="lb-count" aria-live="polite"></span>';
+    box.innerHTML = '<button type="button" class="lb-close" aria-label="Sluiten">&times;</button><button type="button" class="lb-reset" aria-label="Zoom herstellen">1×</button><span class="lb-zoom"><button type="button" class="lb-zout" aria-label="Uitzoomen">−</button><button type="button" class="lb-zin" aria-label="Inzoomen">+</button></span><button type="button" class="lb-nav lb-prev" aria-label="Vorige foto">&#8249;</button><img alt="Foto groot"><button type="button" class="lb-nav lb-next" aria-label="Volgende foto">&#8250;</button><span class="lb-count" aria-live="polite"></span>';
     img = box.querySelector('img');
     document.body.appendChild(box);
     box.querySelector('.lb-close').addEventListener('click', close);
@@ -1306,20 +1384,32 @@
     box.querySelector('.lb-next').addEventListener('click', (e) => { e.stopPropagation(); go(1); });
     box.addEventListener('click', (e) => { if (e.target === box && s === 1) close(); });
     box.addEventListener('wheel', (e) => { e.preventDefault(); s *= e.deltaY < 0 ? 1.15 : 1 / 1.15; clamp(); apply(); }, { passive: false });
-    img.addEventListener('dblclick', (e) => { e.preventDefault(); s = s > 1 ? 1 : 2.5; clamp(); apply(); });
+    function zoomTo(ns, fx, fy) {
+      const r = box.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      ns = Math.min(5, Math.max(1, ns));
+      if (ns === 1) { x = 0; y = 0; } else { const k = ns / s; x = (fx - cx) - k * (fx - cx - x); y = (fy - cy) - k * (fy - cy - y); }
+      s = ns;
+      img.classList.add('lb-anim'); apply();
+      clearTimeout(zoomTo.t); zoomTo.t = setTimeout(() => img.classList.remove('lb-anim'), 260);
+    }
+    function toggleAt(fx, fy) { zoomTo(s > 1 ? 1 : 2.5, fx, fy); }
+    let lastTouchUp = 0;
+    img.addEventListener('dblclick', (e) => { e.preventDefault(); if (Date.now() - lastTouchUp < 800) return; toggleAt(e.clientX, e.clientY); });
+    box.querySelector('.lb-zin').addEventListener('click', (e) => { e.stopPropagation(); const r = box.getBoundingClientRect(); zoomTo(s * 1.6, r.left + r.width / 2, r.top + r.height / 2); });
+    box.querySelector('.lb-zout').addEventListener('click', (e) => { e.stopPropagation(); const r = box.getBoundingClientRect(); zoomTo(s / 1.6, r.left + r.width / 2, r.top + r.height / 2); });
+    let tapStart = null, lastTapPos = null, moved = false;
     img.addEventListener('pointerdown', (e) => {
       img.setPointerCapture(e.pointerId);
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 2) { const [a, b] = [...pts.values()]; startDist = Math.hypot(a.x - b.x, a.y - b.y); startS = s; }
       last = { x: e.clientX, y: e.clientY };
-      if (e.pointerType === 'touch' && pts.size === 1) {
-        const now = Date.now();
-        if (now - lastTap < 300) { s = s > 1 ? 1 : 2.5; clamp(); apply(); lastTap = 0; } else lastTap = now;
-      }
+      if (e.pointerType === 'touch') { tapStart = pts.size === 1 ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; moved = false; }
     });
     img.addEventListener('pointermove', (e) => {
       if (!pts.has(e.pointerId)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 12) moved = true;
       if (pts.size === 2) {
         const [a, b] = [...pts.values()];
         s = startS * Math.hypot(a.x - b.x, a.y - b.y) / (startDist || 1); clamp(); apply();
@@ -1330,6 +1420,15 @@
     let swipeX = null;
     img.addEventListener('pointerdown', (e) => { swipeX = pts.size === 1 ? e.clientX : null; });
     const up = (e) => {
+      if (e.pointerType === 'touch' && e.type === 'pointerup') {
+        lastTouchUp = Date.now();
+        if (tapStart && !moved && pts.size === 1 && Date.now() - tapStart.t < 350) {
+          const now = Date.now();
+          if (lastTapPos && now - lastTapPos.t < 400 && Math.hypot(e.clientX - lastTapPos.x, e.clientY - lastTapPos.y) < 40) { toggleAt(e.clientX, e.clientY); lastTapPos = null; }
+          else lastTapPos = { x: e.clientX, y: e.clientY, t: now };
+        } else lastTapPos = null;
+        tapStart = null;
+      }
       if (swipeX !== null && s === 1 && pts.size === 1) { const dx = e.clientX - swipeX; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); }
       swipeX = null;
       pts.delete(e.pointerId); last = pts.size ? { ...[...pts.values()][0] } : null;
@@ -1406,24 +1505,31 @@
   });
 })();
 
-/* 1.6.28 — Vensters vergroten: formaatknop + vrij slepen, breedte onthouden voor alle vensters. */
+/* 1.10.1 — Vensters vergroten: formaatknop + vrij slepen in breedte en hoogte, formaat onthouden (desktop). */
 (function () {
-  const KEY = 'wp-modal-width';
+  const KW = 'wp-modal-width', KH = 'wp-modal-height';
   const PRESETS = [512, 880, 0]; // 0 = volledig scherm
-  const get = () => { const v = parseInt(localStorage.getItem(KEY) || '', 10); return isNaN(v) ? 512 : v; };
-  const apply = (m, w) => { m.style.setProperty('--modal-width', w === 0 ? '96vw' : w + 'px'); };
-  const save = (w) => { try { localStorage.setItem(KEY, String(w)); } catch (e) {} };
+  const num = (k, d) => { const v = parseInt(localStorage.getItem(k) || '', 10); return isNaN(v) ? d : v; };
+  const save = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch (e) {} };
+  const desktop = () => window.matchMedia('(min-width: 641px)').matches;
+  const apply = (m) => {
+    const w = num(KW, 512), h = num(KH, 0);
+    m.style.setProperty('--modal-width', w === 0 ? '96vw' : w + 'px');
+    if (desktop() && h > 0) { m.style.setProperty('--modal-height', h + 'px'); m.classList.add('has-height'); }
+    else if (desktop() && w === 0) { m.style.setProperty('--modal-height', '92vh'); m.classList.add('has-height'); }
+    else { m.style.removeProperty('--modal-height'); m.classList.remove('has-height'); }
+  };
+  const applyAll = () => document.querySelectorAll('.modal[data-sized]').forEach(apply);
   function enhance(m) {
     if (m.dataset.sized) return; m.dataset.sized = '1';
-    apply(m, get());
+    apply(m);
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'modal-size'; btn.textContent = '⤢';
     btn.title = 'Formaat wijzigen (standaard, breed, volledig scherm)'; btn.setAttribute('aria-label', btn.title);
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const cur = get(); let i = PRESETS.indexOf(cur);
-      const next = PRESETS[(i + 1) % PRESETS.length];
-      save(next); apply(m, next);
+      const i = PRESETS.indexOf(num(KW, 512));
+      save(KW, PRESETS[(i + 1) % PRESETS.length]); save(KH, null); applyAll();
     });
     const tools = document.createElement('div'); tools.className = 'modal-tools';
     tools.appendChild(btn);
@@ -1437,28 +1543,33 @@
     tools.appendChild(x);
     m.insertBefore(tools, m.firstChild);
     const h = document.createElement('div');
-    h.className = 'modal-grip'; h.title = 'Sleep om breedte aan te passen';
+    h.className = 'modal-grip'; h.title = 'Sleep om breedte en hoogte aan te passen';
     h.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
-      const startX = e.clientX, startW = m.getBoundingClientRect().width;
-      h.setPointerCapture(e.pointerId); m.classList.add('is-resizing');
+      const r0 = m.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+      h.setPointerCapture(e.pointerId); m.classList.add('is-resizing', 'has-height');
       const move = (ev) => {
-        // venster is gecentreerd: breedte groeit aan beide kanten
-        const w = Math.max(320, Math.min(window.innerWidth * 0.96, startW + (ev.clientX - startX) * 2));
-        apply(m, Math.round(w));
+        // venster is gecentreerd: groeit aan beide kanten
+        const w = Math.max(320, Math.min(window.innerWidth * 0.96, r0.width + (ev.clientX - sx) * 2));
+        const hh = Math.max(240, Math.min(window.innerHeight * 0.96, r0.height + (ev.clientY - sy) * 2));
+        m.style.setProperty('--modal-width', Math.round(w) + 'px');
+        m.style.setProperty('--modal-height', Math.round(hh) + 'px');
       };
       const up = () => {
         h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up);
         m.classList.remove('is-resizing');
-        save(Math.round(m.getBoundingClientRect().width));
+        const r = m.getBoundingClientRect();
+        save(KW, Math.round(r.width)); save(KH, Math.round(r.height)); applyAll();
       };
       h.addEventListener('pointermove', move); h.addEventListener('pointerup', up);
     });
+    h.addEventListener('dblclick', () => { save(KW, 512); save(KH, null); applyAll(); });
     m.appendChild(h);
   }
   const scan = (root) => { if (root.querySelectorAll) root.querySelectorAll('.modal').forEach(enhance); if (root.classList && root.classList.contains('modal')) enhance(root); };
   new MutationObserver((ms) => ms.forEach((mu) => mu.addedNodes.forEach(scan))).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('DOMContentLoaded', () => scan(document));
+  window.addEventListener('resize', applyAll);
 })();
 
 /* Gebruikersmenu (klik op naam/initialen) */
@@ -1506,6 +1617,29 @@
 /* 1.8.15 — Aanduiding tekenen op een foto (pen, pijl, cirkel) vóór het uploaden. */
 (function () {
   const COLORS = ['#ef4444', '#facc15', '#ffffff', '#22c55e'];
+  /* 1.10.9: discreet "Ingepland door"-veld; enkel bij bewerken, klapt open op klik. */
+  window.WP.plannerFold = function (id, name) {
+    return `<details class="planner-fold" data-planner-fold data-current="${window.WP.escapeHtml(id || '')}"><summary><span class="muted">Ingepland door:</span> <strong>${window.WP.escapeHtml(name || 'onbekend')}</strong> <span class="planner-edit">✎ wijzigen</span></summary><select class="planner-select" aria-label="Ingepland door"><option value="">Laden…</option></select></details>`;
+  };
+  window.WP.bindPlannerFold = function (root) {
+    const fold = root.querySelector('[data-planner-fold]');
+    if (!fold) return () => undefined;
+    const sel = fold.querySelector('select');
+    let loaded = false;
+    fold.addEventListener('toggle', async () => {
+      if (!fold.open || loaded) return;
+      loaded = true;
+      try {
+        const list = await window.WP.api('planners');
+        const cur = fold.dataset.current;
+        sel.innerHTML = (cur && !list.some((p) => p.id === cur) ? '<option value="" selected>— kies planner —</option>' : '')
+          + list.map((p) => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${window.WP.escapeHtml(p.full_name || p.email)}</option>`).join('');
+      } catch (e) { loaded = false; sel.innerHTML = '<option value="">Kon planners niet laden</option>'; }
+    });
+    // Enkel meesturen als er bewust een andere planner gekozen is.
+    return () => (fold.open && sel.value && sel.value !== fold.dataset.current ? sel.value : undefined);
+  };
+
   window.WP.annotatePhoto = function (file, opts) {
     opts = opts || {};
     return new Promise((resolve) => {
@@ -1638,6 +1772,7 @@
         const r = await fetch('/?api=changes', { cache: 'no-store', credentials: 'same-origin' });
         if (r.status === 401) return;
         const d = await r.json();
+        if (d && d.csrf) APP.csrf = d.csrf;
         fails = 0; idle++;
         if (bc) bc.postMessage({ v: d.v });
         seen(String(d.v));

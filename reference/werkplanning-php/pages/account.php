@@ -48,11 +48,19 @@ $chIcon = ['email' => icon('mail', 'np-ico'), 'push' => icon('smartphone', 'np-i
 $sw = static function (string $attrs, bool $on, bool $off): string {
     return '<label class="np-cell"><input type="checkbox" class="np-sw" ' . $attrs . ($on ? ' checked' : '') . ($off ? ' disabled' : '') . '><span class="np-track"></span></label>';
 };
-$rowsHtml = static function (array $kinds) use ($prefs, $chOff, $sw): string {
+$locks = user_mail_locks($uidMe);
+$rowsHtml = static function (array $kinds) use ($prefs, $chOff, $sw, $locks): string {
     $h = '';
     foreach ($kinds as $k => $def) {
-        $h .= '<div class="np-row" role="row"><div class="np-name" role="rowheader"><span>' . e($def['label']) . '</span><small>' . e($def['tip']) . '</small></div>';
+        $lock = $locks[$k] ?? '';
+        $h .= '<div class="np-row" role="row"><div class="np-name" role="rowheader"><span>' . e($def['label']) . '</span><small>' . e($def['tip']) . '</small>'
+            . ($lock !== '' ? '<small class="np-lock">E-mail ingesteld door beheerder</small>' : '') . '</div>';
         foreach (NOTIFY_CHANNELS as $c => $cl) {
+            if (isset($def['channels']) && !in_array($c, $def['channels'], true)) { $h .= '<span class="np-cell"></span>'; continue; }
+            if ($c === 'email' && $lock !== '') {
+                $h .= $sw('data-locked="1" aria-label="' . e($def['label'] . ' via ' . $cl) . '"', $lock === 'force_on', true);
+                continue;
+            }
             $h .= $sw('data-kind="' . e($k) . '" data-channel="' . e($c) . '" aria-label="' . e($def['label'] . ' via ' . $cl) . '"', !empty($prefs[$k][$c]), $chOff[$c] !== '');
         }
         $h .= '</div>';

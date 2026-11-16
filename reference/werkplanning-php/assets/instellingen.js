@@ -29,6 +29,7 @@
           <button class="btn btn-outline btn-sm" data-act="password">Wachtwoord</button>
           <button class="btn btn-outline btn-sm" data-act="sendpass" title="Nieuw wachtwoord versturen">Mail wachtwoord</button>
           <button class="btn btn-outline btn-sm" data-act="message">Bericht</button>
+          <button class="btn btn-outline btn-sm" data-act="mailprefs" title="E-mailvoorkeuren" aria-label="E-mailvoorkeuren">✉</button>
           <button class="btn btn-outline btn-sm" data-act="toggle">${u.active ? 'Deactiveren' : 'Activeren'}</button>
           <button class="btn btn-danger btn-sm" data-act="delete">Verwijderen</button>
         </div></td>
@@ -77,6 +78,33 @@
 
   document.getElementById('add-user').addEventListener('click', () => userDialog(null));
 
+  async function mailPrefsDialog(user) {
+    let data;
+    try { data = await api('user-mail-prefs-get', { method: 'POST', body: { userId: user.id } }); } catch (err) { toast(err.message, true); return; }
+    const opt = (v, cur, t) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${t}</option>`;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    backdrop.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
+      <h2>E-mail voor ${escapeHtml(data.name || user.fullName)}</h2>
+      <p class="muted small">Wachtwoordmails, agendalink en persoonlijke berichten worden altijd verstuurd.</p>
+      <div class="mp-list">${data.kinds.map((k) => `<div class="mp-row"><span>${escapeHtml(k.label)}</span>
+        <select data-kind="${k.kind}">${opt('', k.lock, 'Gebruiker kiest (nu ' + (k.own ? 'aan' : 'uit') + ')')}${opt('force_on', k.lock, 'Altijd aan')}${opt('force_off', k.lock, 'Altijd uit')}</select></div>`).join('')}</div>
+      <div class="modal-actions">
+        <button class="btn btn-outline" data-x="cancel" type="button">Annuleren</button>
+        <button class="btn" data-x="save" type="button">Opslaan</button>
+      </div></div>`;
+    document.body.appendChild(backdrop);
+    const close = () => backdrop.remove();
+    backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) close(); });
+    backdrop.querySelector('[data-x="cancel"]').addEventListener('click', close);
+    backdrop.querySelector('[data-x="save"]').addEventListener('click', async () => {
+      const locks = {};
+      backdrop.querySelectorAll('select[data-kind]').forEach((s) => { if (s.value) locks[s.dataset.kind] = s.value; });
+      try { await api('user-mail-prefs-save', { method: 'POST', body: { userId: user.id, locks } }); toast('Opgeslagen.'); close(); }
+      catch (err) { toast(err.message, true); }
+    });
+  }
+
   body.addEventListener('change', async (ev) => {
     const select = ev.target.closest('.role-select');
     if (!select) return;
@@ -96,6 +124,7 @@
     if (!user) return;
     try {
       if (btn.dataset.act === 'edit') { userDialog(user); return; }
+      if (btn.dataset.act === 'mailprefs') { mailPrefsDialog(user); return; }
       if (btn.dataset.act === 'password') {
         const password = prompt('Nieuw wachtwoord voor ' + user.fullName + ' (minstens 8 tekens):');
         if (!password) return;

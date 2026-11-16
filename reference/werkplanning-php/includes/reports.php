@@ -27,6 +27,7 @@ function ensure_report_tables(): void
             'scheduled_task_id' => 'CHAR(36) NULL',
             'latitude' => 'DECIMAL(10,7) NULL',
             'longitude' => 'DECIMAL(10,7) NULL',
+            'assignee_ids' => 'TEXT NULL', // 1.10.10: meerdere medewerkers
         ];
         foreach ($add as $name => $def) {
             if (!isset($cols[$name])) {

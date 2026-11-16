@@ -1,3 +1,7 @@
+// Haptische feedback tijdens afrond-countdown (Android; iOS negeert stil).
+function wpVibrate(pat) { try { if ('vibrate' in navigator) navigator.vibrate(pat); } catch (e) {} }
+function wpBuzzStart() { wpVibrate(35); return setInterval(() => wpVibrate(35), 2000); }
+function wpBuzzStop(h, done) { clearInterval(h); wpVibrate(done ? [100, 60, 150] : 0); }
 /* Weekplanning: taken per dag. */
 (function () {
   const { api, prefetchPages, toast, fmt, startOfWeek, addDays, isSameDay, STATUS, escapeHtml, downloadCsv, openTaskDialog } = window.WP;
@@ -277,13 +281,13 @@
   }
   function startTaskCountdown(t, action) {
     if (taskPending.has(t.id)) return;
-    const p = { action, ends: Date.now() + TASK_CD * 1000 };
+    const p = { action, ends: Date.now() + TASK_CD * 1000, buzz: wpBuzzStart() };
     p.tick = setInterval(() => {
       const el = listEl.querySelector(`[data-tcd="${t.id}"]`);
       if (el) el.textContent = String(Math.max(0, Math.ceil((p.ends - Date.now()) / 1000)));
     }, 250);
     p.timer = setTimeout(async () => {
-      clearInterval(p.tick); taskPending.delete(t.id);
+      clearInterval(p.tick); wpBuzzStop(p.buzz, true); taskPending.delete(t.id);
       try {
         if (action === 'delete') await api('task-delete', { method: 'POST', body: { id: t.id } });
         else { const r = await api('task-status', { method: 'POST', body: { id: t.id, status: 'done' } }); if (r && r.queued) t.status = 'done'; }
@@ -312,7 +316,7 @@
     if (!u) return;
     ev.preventDefault();
     const p = taskPending.get(u.dataset.taskUndo);
-    if (p) { clearTimeout(p.timer); clearInterval(p.tick); taskPending.delete(u.dataset.taskUndo); render(); }
+    if (p) { clearTimeout(p.timer); clearInterval(p.tick); wpBuzzStop(p.buzz); taskPending.delete(u.dataset.taskUndo); render(); }
   });
   if (window.matchMedia('(pointer: coarse)').matches) {
     let sw = null;
@@ -483,7 +487,7 @@
           <span class="muted todo-sub">${escapeHtml(sub)}</span>
         </span>
       </label>
-      <span class="todo-avatar" aria-hidden="true">${escapeHtml(initials(t.is_done ? '' : (t.assigned_name || '')))}</span>
+      <span class="todo-avatar" aria-hidden="true">${escapeHtml((t.is_done || !t.assigned_name) ? initials('') : t.assigned_name.split(' & ').map((n) => initials(n)[0]).join('').slice(0, 3))}</span>
       ${t.is_done ? '' : `${isPlanner && isToday ? `<button type="button" class="prio-flag${t.is_priority ? ' is-on' : ''}" data-prio-todo="${t.id}" data-on="${t.is_priority ? 1 : 0}" aria-pressed="${t.is_priority ? 'true' : 'false'}" title="${t.is_priority ? 'Prioriteit uitzetten' : 'Als prioriteit markeren'}" aria-label="${t.is_priority ? 'Prioriteit uitzetten' : 'Als prioriteit markeren'}">⚑</button>` : ''}`}
       ${ttl ? `<span class="todo-ttl${ttl.soon ? ' is-soon' : ''}" title="Wordt automatisch verwijderd">${ttl.text}</span>` : ''}
       ${pendingHtml(t)}
@@ -503,13 +507,13 @@
   function startCountdown(t, forced) {
     if (pending.has(t.id)) return;
     const action = forced || (t.is_done ? 'delete' : 'done');
-    const p = { action, ends: Date.now() + COUNTDOWN_SEC * 1000 };
+    const p = { action, ends: Date.now() + COUNTDOWN_SEC * 1000, buzz: wpBuzzStart() };
     p.tick = setInterval(() => {
       const el = listEl.querySelector(`[data-cd="${t.id}"]`);
       if (el) el.textContent = String(Math.max(0, Math.ceil((p.ends - Date.now()) / 1000)));
     }, 250);
     p.timer = setTimeout(async () => {
-      clearInterval(p.tick);
+      clearInterval(p.tick); wpBuzzStop(p.buzz, true);
       pending.delete(t.id);
       try {
         if (action === 'delete') await api('todo-delete', { method: 'POST', body: { id: t.id } });
@@ -524,7 +528,7 @@
   function cancelCountdown(id) {
     const p = pending.get(id);
     if (!p) return;
-    clearTimeout(p.timer); clearInterval(p.tick);
+    clearTimeout(p.timer); clearInterval(p.tick); wpBuzzStop(p.buzz);
     pending.delete(id);
     render();
   }
@@ -600,7 +604,8 @@
     if (!isPlanner) {
       // Medewerker: eigen toegewezen taken eerst, daarna die van het hele team.
       const me = String(window.APP.userId || '');
-      open = [...open.filter((t) => String(t.assigned_to || '') === me), ...open.filter((t) => String(t.assigned_to || '') !== me)];
+      const mine = (t) => (t.assigned_ids || [t.assigned_to]).map(String).includes(me);
+      open = [...open.filter(mine), ...open.filter((t) => !mine(t))];
     }
     open = [...open.filter((t) => t.is_priority), ...open.filter((t) => !t.is_priority)];
     const done = todos.filter((t) => t.is_done && (!t.completed_at || new Date(t.completed_at).getTime() + TTL_MS > Date.now()));
@@ -1146,15 +1151,47 @@
   listEl.addEventListener('change', async (ev) => {
     const box = ev.target.closest('[data-overdue-done]');
     if (!box) return;
-    box.disabled = true;
-    try {
-      await api('task-status', { method: 'POST', body: { id: box.dataset.overdueDone, status: 'done' } });
-      items = items.filter((t) => t.id !== box.dataset.overdueDone);
-      toast('Taak afgerond.');
-      const old = document.getElementById('overdue-group'); if (old) old.remove();
-      place();
-      document.dispatchEvent(new CustomEvent('wp:overdue', { detail: items }));
-    } catch (err) { box.disabled = false; box.checked = false; toast(err.message, true); }
+    /* 1.9.3: zelfde 10s-aftelling met "Ongedaan maken" als gewone taken */
+    const id = box.dataset.overdueDone;
+    const row = box.closest('.overdue-row');
+    const t = items.find((x) => x.id === id);
+    if (!row || !t || odPending.has(id)) return;
+    const CD = 10;
+    const p = { ends: Date.now() + CD * 1000, html: row.innerHTML, buzz: wpBuzzStart() };
+    row.classList.add('todo-item', 'is-pending');
+    row.innerHTML = `<div class="todo-countdown" style="--cd:${CD}s">
+        <div class="todo-cd-main"><span class="todo-cd-title">${escapeHtml(t.title)}</span>
+        <span class="todo-cd-text">Wordt afgerond in <b data-odcd>${CD}</b>s</span></div>
+        <button type="button" class="btn btn-outline btn-sm" data-od-undo="${id}">Ongedaan maken</button>
+        <span class="todo-cd-bar"></span></div>`;
+    p.tick = setInterval(() => {
+      const el = row.querySelector('[data-odcd]');
+      if (el) el.textContent = String(Math.max(0, Math.ceil((p.ends - Date.now()) / 1000)));
+    }, 250);
+    p.undo = () => {
+      clearTimeout(p.timer); clearInterval(p.tick); wpBuzzStop(p.buzz); odPending.delete(id);
+      row.classList.remove('todo-item', 'is-pending'); row.innerHTML = p.html;
+    };
+    p.timer = setTimeout(async () => {
+      clearInterval(p.tick); wpBuzzStop(p.buzz, true); odPending.delete(id);
+      try {
+        await api('task-status', { method: 'POST', body: { id, status: 'done' } });
+        items = items.filter((x) => x.id !== id);
+        toast('Taak afgerond.');
+        const old = document.getElementById('overdue-group'); if (old) old.remove();
+        place();
+        document.dispatchEvent(new CustomEvent('wp:overdue', { detail: items }));
+      } catch (err) { p.undo(); toast(err.message, true); }
+    }, CD * 1000);
+    odPending.set(id, p);
+  });
+  const odPending = new Map();
+  listEl.addEventListener('click', (ev) => {
+    const u = ev.target.closest('[data-od-undo]');
+    if (!u) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const p = odPending.get(u.dataset.odUndo);
+    if (p) p.undo();
   });
   /* 1.9.0: vierkantje = compacte datumkiezer + bevestiging */
   const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -1245,15 +1282,21 @@
     items.forEach((t) => {
       const day = fmt.day(new Date(t.starts_at));
       if (day !== last) { out += `<div class="pending-day overdue-day"><span>${escapeHtml(day)}</span><em>${lateLabel(t.starts_at)}</em></div>`; last = day; }
-      out += `<div class="pending-item od-item" data-id="${t.id}">
-        <input type="checkbox" class="overdue-check" data-o-done="${t.id}" aria-label="Markeer als voltooid">
-        <a class="pending-main od-main" href="/?page=taak&id=${t.id}"><strong>${escapeHtml(t.title)}</strong>${t.address ? `<span class="pending-loc">${escapeHtml(t.address)}</span>` : ''}${people(t)}</a>
-        <span class="overdue-actions od-actions">
-          <button type="button" class="btn btn-sm" data-o-done="${t.id}">Voltooid</button>
-          <button type="button" class="btn btn-sm btn-outline" data-o-move="${t.id}" data-days="0" title="Verplaatsen naar vandaag">Vandaag</button>
-          <button type="button" class="btn btn-sm btn-outline" data-o-move="${t.id}" data-days="1" title="Verplaatsen naar morgen">Morgen</button>
-          ${hasPeople(t) ? remind(t.id, '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><span class="sr-only">Herinneren</span>') : '<span class="od-slot" aria-hidden="true"></span>'}
-        </span></div>`;
+      const chs = hasPeople(t) ? ['email', 'push', 'both', 'telegram'].map((c) => {
+        const ok = c === 'both' ? channels.email && channels.push : channels[c];
+        return `<button type="button" role="menuitem" data-od-act="remind" data-ch2="${c}"${ok ? '' : ' disabled title="Niet ingesteld in Instellingen"'}>Herinneren via ${CH[c].toLowerCase()}</button>`;
+      }).join('') : '';
+      out += `<div class="pending-item od-item od-row" data-id="${t.id}">
+        <a class="pending-main od-main" href="/?page=taak&id=${t.id}"><strong class="od-title">${escapeHtml(t.title)}</strong>${t.address ? `<span class="pending-loc">${escapeHtml(t.address)}</span>` : ''}${people(t)}</a>
+        <span class="od-more-wrap"><button type="button" class="od-more" data-od-more="${t.id}" aria-haspopup="menu" aria-label="Opties voor ${escapeHtml(t.title)}">&#8942;</button>
+        <div class="pending-menu od-menu" role="menu" hidden data-for="${t.id}">
+          <button type="button" role="menuitem" data-od-act="done">Voltooid</button>
+          <button type="button" role="menuitem" data-od-act="today">Verplaatsen naar vandaag</button>
+          <button type="button" role="menuitem" data-od-act="tomorrow">Verplaatsen naar morgen</button>
+          <button type="button" role="menuitem" data-od-act="date">Verplaatsen naar datum…</button>
+          ${chs ? '<hr class="od-sep">' + chs : ''}
+          <hr class="od-sep"><a role="menuitem" class="od-open" href="/?page=taak&id=${t.id}">Taak openen</a>
+        </div></span></div>`;
     });
     return out;
   }
@@ -1301,26 +1344,74 @@
       } catch (err) { toast(err.message, true); }
     }
     document.addEventListener('keydown', esc);
+    const dayLabel = (d) => d.toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' });
+    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const ask = (text, okLabel = 'Bevestigen') => new Promise((res) => {
+      const c = document.createElement('div');
+      c.className = 'od-confirm';
+      c.innerHTML = `<div class="od-confirm-box" role="alertdialog" aria-modal="true"><p></p><div class="od-confirm-btns"><button type="button" class="btn btn-outline" data-no>Annuleren</button><button type="button" class="btn" data-yes></button></div></div>`;
+      c.querySelector('p').textContent = text; c.querySelector('[data-yes]').textContent = okLabel;
+      const fin = (v) => { c.remove(); res(v); };
+      c.addEventListener('click', (e) => { e.stopPropagation(); if (e.target === c || e.target.closest('[data-no]')) fin(false); else if (e.target.closest('[data-yes]')) fin(true); });
+      b.appendChild(c); c.querySelector('[data-yes]').focus();
+    });
+    const pickDate = () => new Promise((res) => {
+      const inp = document.createElement('input');
+      inp.type = 'date'; inp.min = ymd(new Date()); inp.className = 'od-date-input';
+      b.appendChild(inp);
+      let done = false;
+      const fin = (v) => { if (done) return; done = true; inp.remove(); res(v); };
+      inp.addEventListener('change', () => fin(inp.value || null));
+      inp.addEventListener('blur', () => setTimeout(() => fin(inp.value || null), 300));
+      try { inp.showPicker(); } catch (_) { inp.focus(); inp.click(); }
+    });
+    const names = (t) => (t.assignees || []).map((a) => a.name).join(' en ') || 'de medewerker';
+    async function act(t, kind, ch) {
+      const id = t.id; const q = `'${t.title}'`;
+      let body = null; let msg = ''; let okToast = '';
+      if (kind === 'done') { msg = `Taak ${q} als voltooid markeren?`; okToast = 'Taak afgerond.'; }
+      else if (kind === 'today') { body = { id, days: 0 }; msg = `Taak ${q} verplaatsen naar vandaag (${dayLabel(new Date())})?`; okToast = 'Verplaatst naar vandaag.'; }
+      else if (kind === 'tomorrow') { const d = new Date(); d.setDate(d.getDate() + 1); body = { id, days: 1 }; msg = `Taak ${q} verplaatsen naar morgen (${dayLabel(d)})?`; okToast = 'Verplaatst naar morgen.'; }
+      else if (kind === 'date') {
+        const v = await pickDate(); if (!v) return;
+        const d = new Date(v + 'T12:00:00'); body = { id, date: v }; msg = `Taak ${q} verplaatsen naar ${dayLabel(d)}?`; okToast = 'Verplaatst naar ' + dayLabel(d) + '.';
+      } else if (kind === 'remind') {
+        if (!(await ask(`Herinnering sturen naar ${names(t)} via ${CH[ch].toLowerCase()}?`, 'Versturen'))) return;
+        return send(id, ch);
+      }
+      if (!(await ask(msg))) return;
+      try {
+        if (kind === 'done') await api('task-status', { method: 'POST', body: { id, status: 'done' } });
+        else await api('task-move', { method: 'POST', body });
+        items = items.filter((x) => x.id !== id);
+        toast(okToast);
+        changed();
+        if (kind !== 'done') document.dispatchEvent(new Event('wp:refresh'));
+      } catch (err) { toast(err.message, true); }
+    }
     b.addEventListener('click', async (ev) => {
       if (ev.target === b || ev.target.closest('[data-p-close]')) return close();
+      const more = ev.target.closest('[data-od-more]');
+      if (more) { ev.preventDefault(); const m = more.nextElementSibling; const was = !m.hidden; closeMenus(); m.hidden = was; return; }
       const opener = ev.target.closest('[data-remind]');
       if (opener) { ev.preventDefault(); const m = opener.nextElementSibling; const was = !m.hidden; closeMenus(); m.hidden = was; return; }
+      const odAct = ev.target.closest('[data-od-act]');
+      if (odAct && !odAct.disabled) {
+        closeMenus();
+        const t = items.find((x) => String(x.id) === String(odAct.closest('.od-menu').dataset.for));
+        if (t) act(t, odAct.dataset.odAct, odAct.dataset.ch2);
+        return;
+      }
       const opt = ev.target.closest('[data-ch]');
-      if (opt && !opt.disabled) { closeMenus(); send(opt.dataset.scope, opt.dataset.ch); return; }
-      closeMenus();
-      const done = ev.target.closest('[data-o-done]');
-      const move = ev.target.closest('[data-o-move]');
-      if (!done && !move) return;
-      const el = done || move; el.disabled = true;
-      const id = done ? done.dataset.oDone : move.dataset.oMove;
-      try {
-        if (done) await api('task-status', { method: 'POST', body: { id, status: 'done' } });
-        else await api('task-move', { method: 'POST', body: { id, days: Number(move.dataset.days) } });
-        items = items.filter((t) => t.id !== id);
-        toast(done ? 'Taak afgerond.' : (move.dataset.days === '0' ? 'Verplaatst naar vandaag.' : 'Verplaatst naar morgen.'));
-        changed();
-        if (move) document.dispatchEvent(new Event('wp:refresh'));
-      } catch (err) { el.disabled = false; toast(err.message, true); }
+      if (opt && !opt.disabled) {
+        closeMenus();
+        if (opt.dataset.scope === 'all') {
+          const n = items.filter(hasPeople).length;
+          if (!(await ask(`Herinnering sturen voor ${n} ${n === 1 ? 'taak' : 'taken'} via ${CH[opt.dataset.ch].toLowerCase()}?`, 'Versturen'))) return;
+        }
+        send(opt.dataset.scope, opt.dataset.ch); return;
+      }
+      if (!ev.target.closest('.od-menu')) closeMenus();
     });
     try {
       items = await api('overdue') || [];

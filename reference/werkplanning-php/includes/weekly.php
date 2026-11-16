@@ -50,9 +50,9 @@ function weekly_build_list(string $userId, DateTimeImmutable $monday, array $rec
         [$userId, $to, $from]
     );
     $todos = db_all(
-        'SELECT title FROM todo_items WHERE is_done = 0 AND (assigned_to = ? OR assigned_to IS NULL)
+        'SELECT title FROM todo_items WHERE is_done = 0 AND (assigned_to = ? OR assigned_to IS NULL OR FIND_IN_SET(?, assignee_ids))
          ORDER BY position ASC, created_at ASC LIMIT 30',
-        [$userId]
+        [$userId, $userId]
     );
 
     $days = array_fill(0, 7, ['plan' => [], 'rec' => []]);
@@ -122,7 +122,7 @@ function weekly_process_due(bool $force = false): int
     );
     $sent = 0;
     foreach ($users as $u) {
-        if (empty($u['email'])) continue;
+        if (empty($u['email']) || !user_wants_channel((string) $u['id'], 'weekly', 'email')) continue;
         try {
             [$list, $count] = weekly_build_list((string) $u['id'], $monday, $recurringIds);
             // Markeer eerst als verstuurd zodat een mislukte poging nooit dubbel mailt.

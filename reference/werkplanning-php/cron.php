@@ -36,6 +36,8 @@ $cleaned = todo_cleanup_expired();
 $recurring = recurring_generate();
 $weekly = weekly_process_due();
 $monthly = monthly_process_due();
+try { $absQueue = absence_queue_process_due(); } catch (Throwable $e) { $absQueue = 0; }
+try { $absWeekly = absence_weekly_process_due(); } catch (Throwable $e) { $absWeekly = 0; }
 try {
     $autoBackup = backup_auto_daily();
 } catch (Throwable $e) {
@@ -58,3 +60,5 @@ echo 'Afgeronde losse taken opgeruimd: ' . $cleaned . "\n";
 echo 'Terugkerende taken aangemaakt: ' . $recurring . "\n";
 echo 'Weekplanning-mails verstuurd: ' . $weekly . "\n";
 echo 'Maandoverzicht verstuurd: ' . $monthly['sent'] . ', herinneringen: ' . $monthly['reminded'] . "\n";
+echo 'Afwezigheidsmails verstuurd: ' . $absQueue . "\n";
+echo 'Afwezigheidsoverzicht (30 dagen) verstuurd: ' . $absWeekly . "\n";

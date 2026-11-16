@@ -1,0 +1,245 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * 1.10.17: e-mails over afwezigheid voor planners.
+ *  - Wachtrij: nieuwe/gewijzigde afwezigheid wacht 15 minuten; alles van dezelfde indiener
+ *    in dat kwartier gaat samen in één e-mail.
+ *  - Maandag vanaf 08:00: overzicht van alle goedgekeurde afwezigheden voor de komende 30 dagen.
+ */
+
+const ABSENCE_QUEUE_MINUTES = 15;
+const ABSENCE_PART_LABEL = ['full' => 'Hele dag', 'morning' => 'Voormiddag', 'afternoon' => 'Namiddag', 'custom' => 'Specifieke uren'];
+const ABSENCE_STATUS_LABEL = ['pending' => 'Ter goedkeuring', 'approved' => 'Goedgekeurd', 'rejected' => 'Afgewezen'];
+
+function ensure_absence_mail_tables(): void
+{
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        db_run("CREATE TABLE IF NOT EXISTS absence_queue (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  absence_id CHAR(36) NOT NULL,
+  submitted_by CHAR(36) NOT NULL,
+  action VARCHAR(20) NOT NULL DEFAULT 'create',
+  send_after DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY absence_queue_unique (absence_id),
+  KEY absence_queue_due_idx (send_after)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        db_run("CREATE TABLE IF NOT EXISTS absence_weekly_mail_log (
+  planner_id CHAR(36) NOT NULL,
+  week_key CHAR(8) NOT NULL,
+  sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (planner_id, week_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    } catch (Throwable) {
+    }
+    try {
+        db_run(
+            'INSERT IGNORE INTO email_templates (`key`, category, display_name, subject, body) VALUES (?,?,?,?,?)',
+            ['absence_digest', 'absence', 'Nieuwe afwezigheid (gebundeld)', '{{indiener}} gaf {{aantal}} afwezigheid(en) in',
+             "Hallo {{naam}},\n\n{{indiener}} heeft afwezigheid ingegeven of aangepast:\n\n{{afwezigheden}}\nBekijk of beoordeel de aanvraag: {{link}}"]
+        );
+        db_run(
+            'INSERT IGNORE INTO email_templates (`key`, category, display_name, subject, body) VALUES (?,?,?,?,?)',
+            ['absence_weekly', 'absence', 'Afwezigheden komende 30 dagen (maandag 8u)', 'Afwezigheden {{periode}} ({{aantal}})',
+             "Hallo {{naam}},\n\nDeze collega's zijn de komende 30 dagen ({{periode}}) afwezig:\n\n{{overzicht}}\nBekijk het overzicht: {{link}}"]
+        );
+    } catch (Throwable) {
+    }
+}
+
+/* ---------- Pure logica (getest in tests/absence-mail.test.php) ---------- */
+
+/** Wie krijgt de gebundelde mail: planners met de melding aan, behalve de indiener zelf. */
+function absence_mail_recipients(array $plannerIds, string $submitterId, callable $wants): array
+{
+    $out = [];
+    foreach (array_unique($plannerIds) as $pid) {
+        if ($pid === $submitterId || !$wants($pid)) continue;
+        $out[] = $pid;
+    }
+    return $out;
+}
+
+/** Verzendmoment: nieuwste invoer + 15 min. Volgt de indiener nog iets in, dan schuift de bundel mee. */
+function absence_queue_send_after(DateTimeImmutable $nowUtc): string
+{
+    return $nowUtc->modify('+' . ABSENCE_QUEUE_MINUTES . ' minutes')->format('Y-m-d H:i:s');
+}
+
+/** Moet het maandagoverzicht nu vertrekken? (maandag, vanaf 08:00 lokale tijd) */
+function absence_weekly_is_due(DateTimeImmutable $nowLocal): bool
+{
+    return (int) $nowLocal->format('N') === 1 && (int) $nowLocal->format('G') >= 8;
+}
+
+function absence_week_key(DateTimeImmutable $nowLocal): string
+{
+    return $nowLocal->format('o') . 'W' . $nowLocal->format('W');
+}
+
+/** Eén regel tekst per afwezigheid. $a: from, to, part, start_time, end_time, reason, status, user_name. */
+function absence_mail_line(array $a, bool $withName = true): string
+{
+    $fmt = static fn(string $d): string => date('d-m-Y', strtotime($d));
+    $dates = $a['from'] === $a['to'] ? $fmt($a['from']) : $fmt($a['from']) . ' t/m ' . $fmt($a['to']);
+    $part = ABSENCE_PART_LABEL[$a['part']] ?? 'Hele dag';
+    if ($a['part'] === 'custom') $part = $a['start_time'] . ' – ' . $a['end_time'];
+    $line = '  ' . ($withName ? $a['user_name'] . ': ' : '') . $dates . ' · ' . $part;
+    if (!empty($a['reason'])) $line .= ' · ' . $a['reason'];
+    $line .= ' (' . (ABSENCE_STATUS_LABEL[$a['status']] ?? $a['status']) . ')';
+    return $line . "\n";
+}
+
+/** Groepeert afwezigheden per ISO-week (chronologisch). */
+function absence_weekly_text(array $items): string
+{
+    usort($items, static fn($x, $y) => [$x['from'], $x['user_name']] <=> [$y['from'], $y['user_name']]);
+    $out = '';
+    $current = null;
+    foreach ($items as $a) {
+        $d = new DateTimeImmutable($a['from']);
+        $key = $d->format('oW');
+        if ($key !== $current) {
+            $mon = $d->modify('monday this week');
+            if ($current !== null) $out .= "\n";
+            $out .= '• Week ' . (int) $d->format('W') . ' (' . $mon->format('d-m') . ' – ' . $mon->modify('+6 days')->format('d-m') . ")\n";
+            $current = $key;
+        }
+        $out .= absence_mail_line($a);
+    }
+    return $out === '' ? "Er zijn de komende 30 dagen geen afwezigheden.\n" : $out . "\n";
+}
+
+/* ---------- Wachtrij ---------- */
+
+/** Zet een afwezigheid in de wachtrij (bij invoer of wijziging). */
+function absence_queue_add(string $absenceId, string $submittedBy, string $action): void
+{
+    ensure_absence_mail_tables();
+    try {
+        $after = absence_queue_send_after(new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        db_run('DELETE FROM absence_queue WHERE absence_id = ?', [$absenceId]);
+        db_run('INSERT INTO absence_queue (id, absence_id, submitted_by, action, send_after) VALUES (?,?,?,?,?)',
+            [uuid(), $absenceId, $submittedBy, $action, $after]);
+        // Hele bundel van deze indiener schuift mee, zodat alles samen vertrekt.
+        db_run('UPDATE absence_queue SET send_after = ? WHERE submitted_by = ?', [$after, $submittedBy]);
+    } catch (Throwable) {
+    }
+}
+
+function absence_mail_planners(): array
+{
+    return db_all("SELECT DISTINCT u.id, u.email, u.full_name FROM users u JOIN user_roles r ON r.user_id = u.id
+                   WHERE r.role IN ('admin','planner') AND u.deactivated_at IS NULL AND u.email IS NOT NULL AND u.email <> ''");
+}
+
+/** Verstuurt de bundels waarvan het kwartier voorbij is. Geeft aantal verstuurde mails terug. */
+function absence_queue_process_due(): int
+{
+    ensure_absence_mail_tables();
+    ensure_absence_table();
+    $template = email_template('absence_digest');
+    $rows = db_all('SELECT q.*, a.id AS aid FROM absence_queue q LEFT JOIN absences a ON a.id = q.absence_id WHERE q.send_after <= UTC_TIMESTAMP() ORDER BY q.created_at');
+    if (!$rows) return 0;
+    $bySubmitter = [];
+    foreach ($rows as $r) $bySubmitter[$r['submitted_by']][] = $r;
+
+    $names = [];
+    foreach (db_all('SELECT id, full_name FROM users') as $u) $names[$u['id']] = (string) $u['full_name'];
+    $planners = absence_mail_planners();
+    $byId = array_column($planners, null, 'id');
+    $sent = 0;
+
+    foreach ($bySubmitter as $submitter => $items) {
+        // Eerst uit de wachtrij halen, zodat een fout nooit dubbel mailt.
+        foreach ($items as $it) db_run('DELETE FROM absence_queue WHERE id = ?', [$it['id']]);
+        if (!$template || !$template['enabled']) continue;
+        $text = '';
+        $count = 0;
+        foreach ($items as $it) {
+            if (!$it['aid']) continue; // intussen verwijderd
+            $a = db_one('SELECT * FROM absences WHERE id = ?', [$it['aid']]);
+            if (!$a || $a['status'] === 'rejected') continue;
+            $text .= absence_mail_line(absence_row_out($a, $names));
+            $count++;
+        }
+        if ($count === 0) continue;
+        $to = absence_mail_recipients(array_keys($byId), (string) $submitter,
+            static fn(string $pid): bool => user_wants_channel($pid, 'absence_submitted', 'email'));
+        foreach ($to as $pid) {
+            $p = $byId[$pid];
+            $r = render_template($template, [
+                'naam' => (string) $p['full_name'],
+                'indiener' => $names[$submitter] ?? 'Iemand',
+                'aantal' => (string) $count,
+                'afwezigheden' => $text,
+                'link' => base_url('/?page=afwezigheid'),
+            ]);
+            $body = $r['body'];
+            if (!str_contains((string) $template['body'], '{{afwezigheden}}')) $body = rtrim($body) . "\n\n" . $text;
+            $err = null;
+            try {
+                if (send_mail((string) $p['email'], (string) $p['full_name'], $r['subject'], $body, $err, ['recipient_id' => $pid])) $sent++;
+            } catch (Throwable) {
+            }
+        }
+    }
+    return $sent;
+}
+
+/* ---------- Maandagoverzicht ---------- */
+
+function absence_weekly_process_due(bool $force = false): int
+{
+    ensure_absence_mail_tables();
+    ensure_absence_table();
+    $tz = app_timezone();
+    $now = new DateTimeImmutable('now', $tz);
+    if (!$force && !absence_weekly_is_due($now)) return 0;
+    $template = email_template('absence_weekly');
+    if (!$template || !$template['enabled']) return 0;
+    $weekKey = absence_week_key($now);
+
+    $todo = [];
+    foreach (absence_mail_planners() as $p) {
+        if (db_one('SELECT planner_id FROM absence_weekly_mail_log WHERE planner_id = ? AND week_key = ?', [$p['id'], $weekKey])) continue;
+        if (!user_wants_channel((string) $p['id'], 'absence_weekly', 'email')) continue;
+        $todo[] = $p;
+    }
+    if (!$todo) return 0;
+
+    $start = $now->setTime(0, 0);
+    $end = $start->modify('+31 days');
+    $utc = new DateTimeZone('UTC');
+    $names = [];
+    foreach (db_all('SELECT id, full_name FROM users') as $u) $names[$u['id']] = (string) $u['full_name'];
+    $rows = db_all("SELECT * FROM absences WHERE status = 'approved' AND starts_at < ? AND ends_at > ? ORDER BY starts_at",
+        [$end->setTimezone($utc)->format('Y-m-d H:i:s'), $start->setTimezone($utc)->format('Y-m-d H:i:s')]);
+    $items = array_map(static fn($a) => absence_row_out($a, $names), $rows);
+    $text = absence_weekly_text($items);
+    $periode = $start->format('d-m') . ' – ' . $end->modify('-1 day')->format('d-m-Y');
+
+    $sent = 0;
+    foreach ($todo as $p) {
+        try {
+            db_run('INSERT IGNORE INTO absence_weekly_mail_log (planner_id, week_key) VALUES (?,?)', [$p['id'], $weekKey]);
+            $r = render_template($template, [
+                'naam' => (string) $p['full_name'],
+                'periode' => $periode,
+                'aantal' => (string) count($items),
+                'overzicht' => $text,
+                'link' => base_url('/?page=afwezigheid&view=calendar'),
+            ]);
+            $body = $r['body'];
+            if (!str_contains((string) $template['body'], '{{overzicht}}')) $body = rtrim($body) . "\n\n" . $text;
+            $err = null;
+            if (send_mail((string) $p['email'], (string) $p['full_name'], $r['subject'], $body, $err, ['recipient_id' => (string) $p['id']])) $sent++;
+        } catch (Throwable) {
+        }
+    }
+    return $sent;
+}

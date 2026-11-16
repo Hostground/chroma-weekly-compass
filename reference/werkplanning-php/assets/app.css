@@ -48,8 +48,9 @@ p { margin: 0; }
 .brand-mark {
   display: flex; align-items: center; justify-content: center;
   width: 2.25rem; height: 2.25rem; border-radius: 999px;
-  background: var(--primary); color: var(--primary-foreground);
+  background: #4f6b45; color: #f3ecdf; flex: none;
 }
+.brand-mark img { width: 1.5rem; height: 1.5rem; display: block; }
 .brand-mark .icon { width: 1.25rem; height: 1.25rem; }
 .brand-logo { height: 2.25rem; width: auto; object-fit: contain; }
 .brand-name { font-size: 1.125rem; letter-spacing: -0.01em; }
@@ -243,6 +244,11 @@ tr:last-child td { border-bottom: 0; }
 .photo { position: relative; }
 .photo img { width: 100%; height: 8rem; object-fit: cover; border-radius: calc(var(--radius) - 4px); border: 1px solid var(--border); }
 .photo .btn { position: absolute; top: 0.25rem; right: 0.25rem; }
+.photo .photo-annot { right: auto; left: 0.25rem; background: var(--card); }
+.photo-actions label.is-busy { opacity: .55; pointer-events: none; }
+.photo-status { display: flex; align-items: center; gap: .5rem; margin: -.25rem 0 .75rem; font-size: .9rem; font-weight: 600; color: var(--primary); }
+.photo-status[hidden] { display: none; }
+.photo-status .spinner { width: 1rem; height: 1rem; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: wp-spin .8s linear infinite; }
 
 /* --- Meldingen --- */
 .toasts { position: fixed; bottom: 1rem; right: 1rem; display: grid; gap: 0.5rem; z-index: 80; }
@@ -1285,14 +1291,50 @@ body { min-height: 100vh; min-height: 100dvh; padding-bottom: env(safe-area-inse
 .avx-switch input:checked+.avx-switch-track{background:#2f8a4c}
 .avx-switch input:checked+.avx-switch-track span{transform:translateX(18px)}
 .avx-switch input:focus-visible+.avx-switch-track{outline:2px solid #2f8a4c;outline-offset:2px}
+/* 1.9.6: compacte split-knop maaier + start */
+.avx-split{display:inline-flex;align-items:stretch;border-radius:999px;overflow:hidden}
+.avx-split .avx-go{border-radius:0 999px 999px 0}
+.avx-split .avx-att-chip[hidden]+.avx-go{border-radius:999px}
+.avx-att-chip{display:inline-flex;align-items:center;gap:.4rem;padding:0 .8rem 0 .9rem;background:#eef1ef;color:#3c4043;cursor:pointer;user-select:none;font-size:.9rem;font-weight:500;border-radius:999px 0 0 999px;border-right:1px solid rgba(0,0,0,.08);transition:background .2s,color .2s}
+.avx-att-chip[hidden]{display:none}
+.avx-att-chip input{position:absolute;opacity:0;pointer-events:none}
+.avx-att-box{width:16px;height:16px;border-radius:4px;border:2px solid #80868b;display:grid;place-items:center;flex-shrink:0}
+.avx-att-chip:has(input:checked){background:#d7efdd;color:#1e6b38}
+.avx-att-chip:has(input:checked) .avx-att-box{background:#2f8a4c;border-color:#2f8a4c}
+.avx-att-chip:has(input:checked) .avx-att-box::after{content:"✓";color:#fff;font-size:11px;line-height:1}
+.avx-att-chip:has(input:focus-visible){outline:2px solid #2f8a4c;outline-offset:-2px}
+/* 1.9.7: potlood naast urenteller, strakke split-knop */
+.avx-hours-row{display:inline-flex;align-items:center;gap:.5rem}
+.avx-hours-row .avx-hours{margin:0}
+.avx-correct{width:36px;height:36px;border-radius:50%;border:1px solid rgba(0,0,0,.12);background:#fff;color:#3c4043;font-size:1.05rem;cursor:pointer;display:grid;place-items:center;padding:0;flex-shrink:0}
+.avx-correct:hover{background:#eef1ef}
+.avx-split{height:44px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.avx-split .avx-att-chip,.avx-split .avx-go{height:100%;margin:0;border:0;box-shadow:none}
+.avx-split .avx-att-chip{border-right:1px solid rgba(0,0,0,.1)}
+.avx-split .avx-go{display:inline-flex;align-items:center;justify-content:center;padding:0 1.1rem}
 @media (max-width:720px){
   .avx-hero-body{grid-template-columns:1fr;text-align:center;padding:1rem}
   .avx-hours{font-size:2.1rem}
   .avx-control{position:sticky;bottom:calc(.5rem + env(safe-area-inset-bottom));z-index:15;box-shadow:0 8px 24px rgba(0,0,0,.14)}
-  .avx-control-body{gap:.6rem .9rem;padding:.75rem}
-  .avx-go{min-width:0;flex:1 1 100%;order:3;height:48px}
-  .avx-timer{font-size:1.3rem}
+  .avx-control-body{gap:.5rem;padding:.45rem .5rem .45rem .8rem;flex-wrap:nowrap}
+  .avx-control-mid{min-width:0;flex:1 1 auto}
+  .avx-timer{font-size:1.05rem;line-height:1.2}
+  .avx-info{font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .avx-split{flex-shrink:0}
+  .avx-go{min-width:0;height:42px;padding:0 1rem;font-size:.95rem;gap:.4rem}
+  .avx-att-chip{padding:0 .6rem 0 .7rem;font-size:.82rem}
+  .avx-correct{padding:0;width:36px;height:36px;flex-shrink:0;border-radius:50%}
+  .avx-correct-txt{display:none}
+  .avx-correct-ico{display:inline;font-size:1.05rem}
 }
+@media (max-width:380px){ .avx-go-txt{display:none} .avx-go{width:46px;padding:0} }
+/* 1.9.8: split-knop als één nette pil */
+.avx-control .avx-split{display:inline-flex;align-items:stretch;height:44px;border-radius:999px;overflow:hidden;background:#2f8a4c;box-shadow:0 1px 3px rgba(0,0,0,.15);flex-shrink:0}
+.avx-control .avx-split>.avx-att-chip,.avx-control .avx-split>.avx-go{height:44px;min-height:0;min-width:0;margin:0;border:0;border-radius:0;box-shadow:none;line-height:1}
+.avx-control .avx-split>.avx-att-chip{padding:0 .75rem;border-right:1px solid rgba(0,0,0,.12)}
+.avx-control .avx-split>.avx-go{padding:0 1.1rem;gap:.4rem;font-size:.95rem}
+.avx-control .avx-split>.avx-go.is-running{background:#d93025}
+.avx-control .avx-split:has(.avx-go.is-running){background:#d93025}
 
 /* 1.8.39: snelle Avant-knop */
 .avant-fab{position:fixed;right:calc(1rem + env(safe-area-inset-right));bottom:calc(1rem + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:flex-end;gap:.5rem;transition:transform .3s,opacity .3s}
@@ -2182,3 +2224,87 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .noassign-bar{display:flex;flex-direction:column;gap:.5rem;margin:.75rem 0 .25rem;padding:.65rem .8rem;border:1px solid #fcd34d;border-radius:.6rem;background:#fffbeb;font-size:.85rem;color:#78350f}
 .noassign-bar strong{display:block;font-weight:600}
 .noassign-acts{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:flex-end}
+
+/* 1.9.2: uren per medewerker */
+.per-person { margin-top: .6rem; display: grid; gap: .4rem; }
+.per-person-title { margin: 0; font-size: .85rem; }
+.per-person-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto 1.5rem; align-items: center; gap: .4rem; }
+.per-person-row select { min-height: 2.25rem; }
+.per-person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.per-person-row.is-custom .per-person-name { font-weight: 600; }
+.per-person-reset.is-hidden { visibility: hidden; }
+
+.mp-list { display: grid; gap: .5rem; margin: .75rem 0; }
+.mp-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.mp-row select { width: auto; max-width: 60%; }
+.np-lock { color: var(--muted-foreground, #777); font-style: italic; }
+
+/* 1.10.0: Niet afgehandeld — compacte rijen met ⋮-menu */
+.pending-modal .pending-item.od-row{display:flex;align-items:flex-start;gap:.5rem;padding:.7rem .25rem;border:0;border-radius:0;margin:0;background:none}
+.pending-modal .od-row+.od-row{border-top:1px solid var(--border,#e5e7eb)}
+.od-row .od-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:.3rem;text-decoration:none;color:inherit}
+.od-title{font-size:1rem;font-weight:700;line-height:1.3}
+.od-more-wrap{position:relative;flex:none}
+.od-more{width:40px;height:40px;border:0;border-radius:50%;background:none;font-size:1.4rem;line-height:1;cursor:pointer;color:inherit}
+.od-more:hover,.od-more[aria-expanded=true]{background:var(--muted,#f1f5f4)}
+.od-menu{min-width:14rem}
+.od-menu a{display:block;padding:.5rem .65rem;border-radius:.4rem;font-size:.85rem;color:inherit;text-decoration:none}
+.od-menu a:hover{background:var(--muted,#f1f5f4)}
+.od-sep{border:0;border-top:1px solid var(--border,#e5e7eb);margin:.25rem 0}
+.od-date-input{position:absolute;opacity:0;width:1px;height:1px;bottom:1rem;left:50%}
+.od-confirm{position:absolute;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.35);padding:1rem}
+.od-confirm-box{background:var(--card,#fff);border-radius:.8rem;padding:1rem;max-width:22rem;width:100%;box-shadow:0 12px 32px rgba(15,23,42,.2)}
+.od-confirm-box p{margin:0 0 1rem;font-weight:600;line-height:1.4}
+.od-confirm-btns{display:flex;gap:.5rem;justify-content:flex-end}
+
+/* 1.10.1 — alle vensters vrij aanpasbaar in breedte en hoogte op desktop */
+@media (min-width: 641px) {
+  .modal, .pending-modal, .abs-modal .modal, .fb-modal { max-width: min(var(--modal-width, 32rem), 96vw) !important; }
+  .modal.has-height { height: min(var(--modal-height, auto), 96vh); max-height: 96vh; }
+  .modal.is-resizing { transition: none; }
+  .modal-grip, .modal > .modal-grip { cursor: nwse-resize; width: 1.4rem; height: 1.4rem; opacity: .6; }
+}
+
+/* 1.10.2 — sleephoek altijd strak in de hoek rechtsonder */
+@media (min-width: 641px) {
+  .modal { display: flex; flex-direction: column; }
+  .modal > * { flex-shrink: 0; }
+  .modal > .modal-tools { align-self: flex-end; float: none; margin-bottom: -2.5rem; z-index: 10; }
+  .modal > .modal-head { padding-right: 5rem; }
+  .modal > .modal-grip { margin: auto -1.4rem -1.4rem auto; align-self: flex-end; position: sticky; bottom: -1.5rem; z-index: 10; }
+}
+
+/* v1.10.3: Strobbo-venster zonder knoppen, groter kruisje */
+.tik-close{width:2.75rem;height:2.75rem;display:inline-flex;align-items:center;justify-content:center;font-size:2.2rem;line-height:1;background:none;border:0;border-radius:.6rem;color:var(--muted-foreground);cursor:pointer}
+.tik-close:hover,.tik-close:focus-visible{background:var(--muted);color:var(--foreground)}
+.tik-frame{height:min(78vh,680px)}
+
+/* 1.10.8 — foto wissel klepelmaaier */
+.avx-machine{position:relative}
+.avx-photo-base,.avx-photo-mower{transition:opacity .45s ease,transform .6s cubic-bezier(.2,.9,.3,1.25)}
+.avx-photo-mower{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transform:translateX(-14%) scale(.92);pointer-events:none}
+.avx-hero[data-mower=on] .avx-photo-mower{opacity:1;transform:none}
+.avx-hero[data-mower=on] .avx-photo-base{opacity:0;transform:translateX(8%) scale(.96)}
+@media (prefers-reduced-motion:reduce){.avx-photo-base,.avx-photo-mower{transition:opacity .2s;transform:none!important}}
+
+/* 1.10.9: discreet "Ingepland door" */
+.planner-fold{margin:.25rem 0 .5rem;font-size:.85rem}
+.planner-fold>summary{cursor:pointer;list-style:none;display:inline-flex;gap:.3rem;align-items:baseline;flex-wrap:wrap}
+.planner-fold>summary::-webkit-details-marker{display:none}
+.planner-edit{color:var(--primary);font-size:.8rem}
+.planner-fold[open] .planner-edit{display:none}
+.planner-select{margin-top:.4rem;max-width:18rem}
+
+/* 1.10.12 — Avant stapknoppen */
+.avant-step{display:flex;gap:.4rem;flex:1;min-width:0}
+.avant-step input{flex:1;min-width:0;text-align:center;font-size:1.15rem}
+.avant-step-btn{min-width:3rem;font-size:1.4rem;line-height:1;padding:0 .8rem}
+.avant-step-btn:disabled{opacity:.35}
+.avant-step-info{margin:.4rem 0 0}
+
+/* 1.10.16: vlotter zoomen in fotoviewer */
+.lightbox img.lb-anim { transition: transform .25s ease-out; }
+.lb-zoom { position: absolute; bottom: max(1rem, env(safe-area-inset-bottom)); right: max(.75rem, env(safe-area-inset-right)); display: flex; gap: .5rem; z-index: 2; }
+.lb-zoom button { width: 48px; height: 48px; border: 0; border-radius: 999px; background: rgba(255,255,255,.18); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.lb-zoom button:hover { background: rgba(255,255,255,.3); }
+@media (prefers-reduced-motion: reduce) { .lightbox img.lb-anim { transition: none; } }

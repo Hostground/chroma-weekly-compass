@@ -3,6 +3,7 @@
   const $ = (s) => document.querySelector(s);
   const fmt = (n) => Number(n).toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ringColor = (rem) => 'hsl(' + Math.round(Math.min(1, Math.max(0, rem / 8)) * 130) + ',70%,40%)';
   const pad = (n) => String(n).padStart(2, '0');
   /* Uren als "3 u 40 min" (1.8.22). */
   const hm = (h) => {
@@ -47,6 +48,7 @@
     const used = Math.min(1, Math.max(0, (s.service_interval - rem) / s.service_interval));
     const ring = $('#avant-ring');
     ring.style.setProperty('--p', String(used * 100));
+    ring.style.setProperty('--c', ringColor(rem));
     ring.dataset.level = rem <= 0 ? 'due' : rem < 1 ? 'soon' : 'ok';
     $('#avant-remaining').textContent = rem <= 0 ? 'Nu!' : hm(rem);
     $('#avant-next').innerHTML = `<dt>Interval</dt><dd>${hm(s.service_interval)}</dd><dt>Laatst</dt><dd>${hm(s.last_service_hours)}</dd><dt>Volgend</dt><dd>${hm(s.next_service_at)}</dd>`;
@@ -67,7 +69,7 @@
       return `<section class="card avx-card avant-att" data-level="${lvl}"><div class="card-body">
         <div class="avx-card-head"><strong>${esc(a.name)}</strong>${active ? '<span class="badge badge-ok">draait mee</span>' : '<span class="muted">onderhoud</span>'}</div>
         <div class="avx-card-main">
-          <div class="avant-ring" data-level="${lvl}" style="--p:${used}"><div class="avant-ring-inner"><strong>${a.remaining <= 0 ? 'Nu!' : hm(a.remaining)}</strong><span>${a.remaining < 0 ? hm(-a.remaining) + ' te laat' : 'tot onderhoud'}</span></div></div>
+          <div class="avant-ring" data-level="${lvl}" style="--p:${used};--c:${ringColor(a.remaining)}"><div class="avant-ring-inner"><strong>${a.remaining <= 0 ? 'Nu!' : hm(a.remaining)}</strong><span>${a.remaining < 0 ? hm(-a.remaining) + ' te laat' : 'tot onderhoud'}</span></div></div>
           <dl class="avx-facts"><dt>Interval</dt><dd>${hm(a.service_interval)}</dd><dt>Gedraaid</dt><dd>${hm(a.hours)}</dd></dl>
         </div>
         <button type="button" class="btn btn-outline btn-sm avx-card-btn" data-att-service="${esc(a.id)}">Onderhoud uitgevoerd</button>
@@ -90,7 +92,7 @@
     const setBtn = (ico, txt) => { btn.innerHTML = `<span class="avx-go-ico">${ico}</span><span class="avx-go-txt">${txt}</span>`; };
     if (!sess) {
       st.lastElementChild.textContent = anyDue ? 'Onderhoud nodig' : 'Klaar';
-      setBtn('▶', 'Start Avant'); btn.classList.remove('is-running');
+      setBtn('▶', 'Start'); btn.classList.remove('is-running');
       $('#avant-session-info').textContent = 'Geen sessie actief.';
       $('#avant-timer').textContent = '00:00:00';
     } else {
@@ -286,7 +288,9 @@
     }
   }
 
-  function dialog(title, desc, value, withNote, extraHtml) {
+  function dialog(title, desc, value, withNote, extraHtml, opts) {
+    opts = opts || {};
+    const minH = opts.min != null ? Number(opts.min) : 0;
     return new Promise((resolve) => {
       const b = document.createElement('div');
       b.className = 'modal-backdrop';
@@ -294,8 +298,9 @@
         <button type="button" class="modal-close" data-x aria-label="Sluiten">&times;</button>
         <div class="modal-head"><h2>${esc(title)}</h2><p class="modal-desc">${esc(desc)}</p></div>
         <div class="field"><label for="av-h">Stand urenteller</label>
-          <div class="avant-h-row"><input id="av-h" type="number" step="0.1" min="0" inputmode="decimal" value="${Number(value).toFixed(1)}">
+          <div class="avant-h-row"><div class="avant-step"><button type="button" class="btn btn-outline avant-step-btn" data-step="-0.5" aria-label="Half uur minder">−</button><input id="av-h" type="number" step="0.1" min="${minH}" inputmode="decimal" value="" placeholder="${Number(value).toFixed(1).replace('.', ',')}"><button type="button" class="btn btn-outline avant-step-btn" data-step="0.5" aria-label="Half uur meer">+</button></div>
           ${state && state.ai_enabled ? '<label class="btn btn-outline avant-cam"><input type="file" accept="image/*" capture="environment" hidden id="av-cam">📷 Foto van teller</label>' : ''}</div>
+          <p class="muted small avant-step-info" id="av-info">${opts.min != null ? 'Startstand: ' + fmt(minH) + ' u · leeg laten = ' + fmt(value) + ' u' : 'Huidige stand: ' + fmt(value) + ' u · leeg laten = ongewijzigd'}</p>
           <div class="avant-cam-result" id="av-cam-res" hidden></div></div>
         ${withNote ? '<div class="field"><label for="av-n">Notitie (optioneel)</label><textarea id="av-n" rows="2" placeholder="bv. olie bijgevuld, gesmeerd"></textarea></div>' : ''}
         ${extraHtml || ''}
@@ -324,11 +329,26 @@
         } catch (e) { res.querySelector('span').textContent = e.message; res.querySelector('span').className = 'is-warn'; }
         cam.value = '';
       });
+      const inp = b.querySelector('#av-h'), info = b.querySelector('#av-info'), minus = b.querySelector('[data-step="-0.5"]');
+      const cur = () => { const t = String(inp.value).trim(); return t === '' ? Number(value) : parseFloat(t.replace(',', '.')); };
+      const sync = () => {
+        const h = cur();
+        if (minus) minus.disabled = !(isFinite(h) && h - 0.5 >= minH - 1e-9);
+        if (opts.min != null && isFinite(h)) { const d = Math.max(0, h - minH), m = Math.round(d * 60); info.textContent = 'Startstand: ' + fmt(minH) + ' u · gewerkt: ' + fmt(d) + ' u (' + (m >= 60 ? Math.floor(m / 60) + ' u ' : '') + (m % 60) + ' min)'; }
+      };
+      b.querySelectorAll('[data-step]').forEach((sb) => sb.addEventListener('click', () => {
+        const base = String(inp.value).trim() === '' ? (opts.min != null ? minH : Number(value)) : cur();
+        let n = Math.round((base + parseFloat(sb.dataset.step)) * 10) / 10;
+        if (n < minH) n = minH;
+        inp.value = n.toFixed(1); sync();
+      }));
+      inp.addEventListener('input', sync); sync();
       const done = (v) => { b.remove(); resolve(v); };
       b.addEventListener('click', (e) => { if (e.target === b || e.target.closest('[data-x]')) done(null); });
       b.querySelector('[data-ok]').addEventListener('click', () => {
-        const h = parseFloat(String(b.querySelector('#av-h').value).replace(',', '.'));
+        const h = cur();
         if (!isFinite(h) || h < 0) { toast('Geef een geldige stand op.', true); return; }
+        if (h < minH - 1e-9) { toast('De stand kan niet lager zijn dan de startstand (' + fmt(minH) + ' u).', true); return; }
         const iv = b.querySelector('#av-i');
         done({ hours: h, note: withNote ? b.querySelector('#av-n').value.trim() : '', interval: iv ? parseFloat(iv.value) : null, photo });
       });
@@ -348,7 +368,7 @@
       } else {
         const secs = (Date.now() + offset - new Date(state.session.started_at).getTime()) / 1000;
         const calc = Math.round((state.session.start_hours + secs / 3600) * 10) / 10;
-        const r = await dialog('Sessie stoppen', 'Controleer de stand. Pas aan als de teller op de machine iets anders toont.', calc, false);
+        const r = await dialog('Sessie stoppen', 'Controleer de stand. Pas aan als de teller op de machine iets anders toont.', calc, false, '', { min: state.session.start_hours });
         if (!r) return;
         btn.disabled = true;
         await api('avant-stop', { end_hours: r.hours, photo: r.photo });

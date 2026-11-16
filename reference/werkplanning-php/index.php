@@ -35,7 +35,15 @@ if ($page === 'uitloggen') {
     redirect('/?page=login');
 }
 
+require_once __DIR__ . '/includes/digest.php';
+require_once __DIR__ . '/includes/share.php';
 if (!$user && !in_array($page, $publicPages, true)) {
+    if (share_is_bot()) {
+        share_preview($page);
+    }
+    if (($ret = safe_return($_SERVER['REQUEST_URI'] ?? '')) && $ret !== '/') {
+        $_SESSION['return_to'] = $ret;
+    }
     redirect('/?page=login');
 }
 if ($user && in_array($page, ['login', 'wachtwoord-vergeten'], true)) {

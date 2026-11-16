@@ -31,9 +31,6 @@ layout_header('Kalender', 'kalender', $actions, 'Kalender');
   <button type="button" class="btn btn-outline btn-icon cal-wide-btn" id="cal-wide" aria-label="Volledige breedte" title="Volledige breedte"><?= icon('maximize', 'icon ic-max') . icon('minimize', 'icon ic-min') ?></button>
   </span>
 </div>
-<?php if (is_planner()): ?>
-<div id="cal-people" class="cal-people" aria-label="Filter op medewerker"></div>
-<?php endif; ?>
 <section class="cal-filter-section" aria-label="Kalenderfilters">
 <div id="cal-filter-panel" class="cal-filter-panel">
 <div class="cal-filter">

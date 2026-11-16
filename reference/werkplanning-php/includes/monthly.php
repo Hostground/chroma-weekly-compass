@@ -119,7 +119,7 @@ function monthly_send_to(array $u, string $monthKey, bool $reminder, array $item
     $prefix = $reminder ? 'Herinnering: ' : '';
 
     $template = email_template('monthly_recurring');
-    if ($template && $template['enabled'] && !empty($u['email'])) {
+    if ($template && $template['enabled'] && !empty($u['email']) && user_wants_channel((string) $u['id'], 'monthly', 'email')) {
         $r = render_template($template, [
             'naam' => (string) $u['full_name'], 'maand' => $label, 'aantal' => (string) $count,
             'overzicht' => '', 'link' => $link, 'herinnering' => $prefix,

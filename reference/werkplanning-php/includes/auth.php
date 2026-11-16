@@ -9,6 +9,10 @@ function start_session(): void
     $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
     // Sessie blijft 30 dagen geldig (ook na sluiten van de app op mobiel).
     @ini_set('session.gc_maxlifetime', (string) (30 * 86400));
+    // 1.10.4: eigen sessiemap, zodat de gedeelde server-opruiming sessies niet na ~24 min wist.
+    $dir = dirname(__DIR__) . '/uploads/.sessions';
+    if (!is_dir($dir)) { @mkdir($dir, 0700, true); @file_put_contents($dir . '/.htaccess', "Require all denied\n"); }
+    if (is_dir($dir) && is_writable($dir)) { @session_save_path($dir); }
     session_set_cookie_params([
         'lifetime' => 30 * 86400,
         'path' => '/',
@@ -73,6 +77,20 @@ function is_admin(): bool
 function is_planner(): bool
 {
     return in_array(user_role(), ['admin', 'planner'], true);
+}
+
+/** 1.10.9: lijst van actieve planners/beheerders (voor "Ingepland door"). */
+function planner_list(): array
+{
+    return db_all("SELECT u.id, u.full_name, u.email FROM users u JOIN user_roles r ON r.user_id = u.id WHERE r.role IN ('admin','planner') AND u.deactivated_at IS NULL GROUP BY u.id, u.full_name, u.email ORDER BY u.full_name");
+}
+
+/** 1.10.9: geeft het id terug als het een actieve planner/beheerder is, anders null. */
+function valid_planner_id($id): ?string
+{
+    $id = trim((string) $id);
+    if ($id === '') return null;
+    return db_one("SELECT u.id FROM users u JOIN user_roles r ON r.user_id = u.id WHERE u.id = ? AND r.role IN ('admin','planner') AND u.deactivated_at IS NULL LIMIT 1", [$id]) ? $id : null;
 }
 
 function require_login(bool $json = false): array

@@ -131,6 +131,7 @@
       ${row('assignee_ids', 'Medewerkers', `<div class="assignee-pick" id="b-assignees">${people.map((p) => `<label class="check"><input type="checkbox" value="${p.id}"> ${escapeHtml(p.full_name || p.email || 'Onbekend')}</label>`).join('')}</div>`)}
       ${row('category', 'Categorie', `<input id="b-cat" type="text" list="b-cats" maxlength="100" placeholder="${OTHER}"><datalist id="b-cats">${cats.map((c) => `<option value="${escapeHtml(c)}">`).join('')}</datalist>`)}
       ${row('all_day', 'Vast uur', `<label class="check"><input type="checkbox" id="b-fixed"> Vast uur (uit = hele dag)</label><div class="field-row" id="b-time-row" hidden><div class="field"><label for="b-time">Starttijd</label><input id="b-time" type="time" step="900" value="08:00"></div><div class="field"><label for="b-dur">Duur (minuten)</label><input id="b-dur" type="number" min="15" max="1440" step="15" value="${dur}"></div></div>`)}
+      ${row('created_by', 'Ingepland door (planner)', `<select id="b-planner"><option value="">Laden…</option></select>`)}
       ${row('status', 'Status', `<select id="b-status">${Object.keys(STATUS).map((s) => `<option value="${s}">${STATUS[s][0]}</option>`).join('')}</select>`)}
       ${row('requires_confirmation', 'Bevestiging vereist', yn('b-confirm'))}
       ${row('notify', 'Medewerker verwittigen', yn('b-notify'))}
@@ -140,6 +141,7 @@
     document.body.appendChild(back);
     const $ = (s) => back.querySelector(s);
     back.querySelectorAll('.b-on').forEach((c) => c.addEventListener('change', () => { c.closest('.bulk-field').querySelector('.bulk-inner').hidden = !c.checked; }));
+    api('planners').then((list) => { $('#b-planner').innerHTML = '<option value="">— kies planner —</option>' + list.map((p) => `<option value="${p.id}">${escapeHtml(p.full_name || p.email)}</option>`).join(''); }).catch(() => {});
     $('#b-fixed').addEventListener('change', () => { $('#b-time-row').hidden = !$('#b-fixed').checked; });
     const close = () => back.remove();
     back.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
@@ -151,6 +153,7 @@
       if (on.has('assignee_ids')) f.assignee_ids = [...back.querySelectorAll('#b-assignees input:checked')].map((i) => i.value);
       if (on.has('category')) f.category = $('#b-cat').value;
       if (on.has('all_day')) { f.all_day = !$('#b-fixed').checked; f.start_time = $('#b-time').value; f.duration_minutes = Number($('#b-dur').value); }
+      if (on.has('created_by')) { f.created_by = $('#b-planner').value; if (!f.created_by) return toast('Kies een planner.', true); }
       if (on.has('status')) f.status = $('#b-status').value;
       if (on.has('requires_confirmation')) f.requires_confirmation = $('#b-confirm').value === '1';
       if (on.has('notify')) f.notify = $('#b-notify').value === '1';
@@ -247,6 +250,7 @@
         <label class="check"><input type="checkbox" id="r-notify" ${rec.notify ? 'checked' : ''}> Medewerker verwittigen bij inplannen</label>
         <label class="check"><input type="checkbox" id="r-monthly" ${rec.in_monthly !== false ? 'checked' : ''}> In maandoverzicht</label>
       </details>
+      ${r ? window.WP.plannerFold(rec.created_by, rec.creator_name) : ''}
       <div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>Annuleren</button><button type="button" class="btn" data-save>Opslaan</button></div>
     </div>`;
     document.body.appendChild(back);
@@ -309,6 +313,7 @@
     const close = () => back.remove();
     back.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
+    const plannerPick = window.WP.bindPlannerFold(back);
     $('[data-save]').addEventListener('click', async (e) => {
       e.target.disabled = true;
       try {
@@ -319,6 +324,7 @@
             title: $('#r-title').value,
             description: $('#r-desc').value,
             assignee_ids: [...document.querySelectorAll('#r-assignees input:checked')].map((i) => i.value),
+            created_by: plannerPick(),
             requires_confirmation: $('#r-confirm').checked,
             interval_count: Number($('#r-count').value),
             interval_unit: $('#r-unit').value,

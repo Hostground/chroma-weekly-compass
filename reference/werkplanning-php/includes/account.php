@@ -23,6 +23,18 @@ const NOTIFY_KINDS = [
     'reports' => ['label' => 'Nieuw probleem gemeld', 'who' => 'planner',
         'tip' => 'Je krijgt dit wanneer iemand via de knop "Problemen" iets meldt, met de titel en omschrijving van het probleem.',
         'default' => ['email' => true, 'push' => true, 'telegram' => false]],
+    'weekly' => ['label' => 'Weekplanning', 'who' => 'all', 'channels' => ['email'],
+        'tip' => 'Een overzicht van jouw taken voor de komende week, per e-mail.',
+        'default' => ['email' => true, 'push' => false, 'telegram' => false]],
+    'monthly' => ['label' => 'Maandoverzicht automatische taken', 'who' => 'planner', 'channels' => ['email'],
+        'tip' => 'Elke 1e van de maand een overzicht van alle automatische (terugkerende) taken.',
+        'default' => ['email' => true, 'push' => false, 'telegram' => false]],
+    'absence_submitted' => ['label' => 'Nieuwe afwezigheid ingegeven', 'who' => 'planner', 'channels' => ['email'],
+        'tip' => 'Je krijgt een gebundelde e-mail zodra een medewerker afwezigheid of verlof aanvraagt of ingeeft.',
+        'default' => ['email' => true, 'push' => false, 'telegram' => false]],
+    'absence_weekly' => ['label' => 'Overzicht afwezigheden komende 30 dagen', 'who' => 'planner', 'channels' => ['email'],
+        'tip' => "Elke maandagochtend om 8:00 uur een overzicht per e-mail van alle collega's die de komende 30 dagen afwezig zijn.",
+        'default' => ['email' => true, 'push' => false, 'telegram' => false]],
 ];
 const NOTIFY_CHANNELS = ['email' => 'E-mail', 'push' => 'Push', 'telegram' => 'Telegram'];
 
@@ -41,6 +53,9 @@ function ensure_account_columns(): void
         }
         if (!in_array('cal_color', $cols, true)) {
             db_run('ALTER TABLE users ADD COLUMN cal_color VARCHAR(16) NULL');
+        }
+        if (!in_array('notify_admin', $cols, true)) {
+            db_run('ALTER TABLE users ADD COLUMN notify_admin TEXT NULL');
         }
         if (!in_array('overdue_seen_at', $cols, true)) {
             db_run('ALTER TABLE users ADD COLUMN overdue_seen_at DATETIME NULL');
@@ -80,7 +95,41 @@ function user_prefs(string $userId): array
 /** Wil deze gebruiker meldingen van deze soort via dit kanaal? */
 function user_wants_channel(string $userId, string $kind, string $channel): bool
 {
-    return (bool) (user_prefs($userId)[$kind][$channel] ?? true);
+    $lock = $channel === 'email' ? (user_mail_locks($userId)[$kind] ?? '') : '';
+    return mail_pref_resolve($lock, user_prefs($userId)[$kind][$channel] ?? null, true);
+}
+
+/** Voorrang: beheerder (force_on/force_off) > eigen keuze > standaard. Puur, getest. */
+function mail_pref_resolve(string $lock, ?bool $own, bool $default): bool
+{
+    if ($lock === 'force_on') return true;
+    if ($lock === 'force_off') return false;
+    return $own ?? $default;
+}
+
+/** Beheerdersregels voor e-mail per soort: [kind => 'force_on'|'force_off']. */
+function user_mail_locks(string $userId): array
+{
+    ensure_account_columns();
+    static $cache = [];
+    if (isset($cache[$userId])) return $cache[$userId];
+    $out = [];
+    try {
+        $row = db_one('SELECT notify_admin FROM users WHERE id = ?', [$userId]);
+        $out = clean_mail_locks(json_decode((string) ($row['notify_admin'] ?? ''), true));
+    } catch (Throwable) {
+    }
+    return $cache[$userId] = $out;
+}
+
+function clean_mail_locks($in): array
+{
+    $out = [];
+    if (!is_array($in)) return $out;
+    foreach ($in as $k => $v) {
+        if (isset(NOTIFY_KINDS[$k]) && in_array($v, ['force_on', 'force_off'], true)) $out[$k] = $v;
+    }
+    return $out;
 }
 
 /** Achterwaarts compatibel: oude sleutels. 'tg_x' = Telegram voor x, anders: enig kanaal aan. */

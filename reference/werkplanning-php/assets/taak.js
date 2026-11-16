@@ -40,19 +40,90 @@
     });
   }
 
-  /* Foto's */
+  /* Foto's — 1.10.13: twee knoppen (camera/galerij), verkleinen in de browser,
+     zichtbare voortgang en aanduiden pas achteraf (optioneel). */
   const photosEl = document.getElementById('photos');
+  const photoStatus = document.getElementById('photo-status');
+  const photoBtns = document.querySelectorAll('.photo-actions label');
+  let photoBusy = false;
+  function setPhotoBusy(text) {
+    photoBusy = !!text;
+    photoBtns.forEach((l) => { l.classList.toggle('is-busy', photoBusy); l.setAttribute('aria-disabled', photoBusy ? 'true' : 'false'); });
+    if (!photoStatus) return;
+    photoStatus.hidden = !text;
+    photoStatus.innerHTML = text ? '<span class="spinner" aria-hidden="true"></span>' + escapeHtml(text) : '';
+  }
+
+  // Max. 1600 px en JPEG: snel verzonden en ruim onder de uploadlimiet van de server.
+  // Ook formaten die de browser kan tonen maar de server niet kent (bv. HEIC op iPhone) worden JPEG.
+  function shrinkPhoto(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth, h = img.naturalHeight;
+        const scale = Math.min(1, 1600 / Math.max(w, h));
+        if (scale === 1 && /^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= 1.5 * 1024 * 1024) {
+          URL.revokeObjectURL(url); resolve(file); return;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(w * scale);
+        canvas.height = Math.round(h * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => {
+          URL.revokeObjectURL(url);
+          const name = (file.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg';
+          resolve(blob ? new File([blob], name, { type: 'image/jpeg' }) : file);
+        }, 'image/jpeg', 0.82);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
+  function sendPhoto(file) {
+    const form = new FormData();
+    form.append('task', task.id);
+    form.append('photo', file, file.name || 'foto.jpg');
+    return upload('photo-upload', form);
+  }
+
   async function loadPhotos() {
     try {
       const photos = await api('photos&task=' + task.id);
       photosEl.innerHTML = photos.length
-        ? photos.map((p) => `<div class="photo"><a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="Foto bij deze taak"></a>${p.can_delete ? `<button class="btn btn-danger btn-icon btn-sm" data-photo="${p.id}" aria-label="Foto verwijderen">×</button>` : ''}</div>`).join('')
+        ? photos.map((p) => `<div class="photo"><a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="Foto bij deze taak"></a>${p.can_delete ? `<button type="button" class="btn btn-outline btn-icon btn-sm photo-annot" data-annot="${p.id}" data-url="${p.url}" aria-label="Aanduiden op foto" title="Aanduiden (pijl, cirkel, pen)">✏️</button><button type="button" class="btn btn-danger btn-icon btn-sm" data-photo="${p.id}" aria-label="Foto verwijderen">×</button>` : ''}</div>`).join('')
         : '<p class="muted">Nog geen foto\'s.</p>';
     } catch (err) {
       photosEl.innerHTML = '<p class="muted">' + escapeHtml(err.message) + '</p>';
     }
   }
   photosEl.addEventListener('click', async (ev) => {
+    const annot = ev.target.closest('[data-annot]');
+    if (annot) {
+      if (photoBusy || !window.WP.annotatePhoto) return;
+      try {
+        const res = await fetch(annot.dataset.url, { credentials: 'same-origin' });
+        if (!res.ok) throw new Error('Foto kon niet geopend worden.');
+        const blob = await res.blob();
+        const marked = await window.WP.annotatePhoto(new File([blob], 'foto.jpg', { type: blob.type || 'image/jpeg' }));
+        if (!marked) return;
+        setPhotoBusy('Aanduiding bewaren…');
+        const r = await sendPhoto(await shrinkPhoto(marked));
+        if (r && r.queued) { toast('Aanduiding offline bewaard — wordt geüpload zodra je verbinding hebt.'); return; }
+        // De aangeduide versie vervangt het origineel.
+        try { await api('photo-delete', { method: 'POST', body: { id: annot.dataset.annot } }); } catch (e) {}
+        toast('Aanduiding bewaard.');
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        setPhotoBusy(null);
+        loadPhotos();
+      }
+      return;
+    }
     const btn = ev.target.closest('[data-photo]');
     if (!btn) return;
     if (!confirm('Deze foto verwijderen?')) return;
@@ -61,24 +132,25 @@
       loadPhotos();
     } catch (err) { toast(err.message, true); }
   });
-  document.getElementById('photo-input').addEventListener('change', async (ev) => {
-    let file = ev.target.files && ev.target.files[0];
-    if (!file) return;
-    if (window.WP.annotatePhoto) {
-      const marked = await window.WP.annotatePhoto(file, { skipLabel: 'Zonder aanduiding' });
-      if (marked) file = marked;
-    }
-    const form = new FormData();
-    form.append('task', task.id);
-    form.append('photo', file);
-    try {
-      const r = await upload('photo-upload', form);
-      if (r && r.queued) { toast('Foto offline bewaard — wordt geüpload zodra je verbinding hebt.'); ev.target.value = ''; return; }
-      toast('Foto toegevoegd.');
-      loadPhotos();
-    } catch (err) { toast(err.message, true); }
+  document.querySelectorAll('[data-photo-input]').forEach((input) => input.addEventListener('change', async (ev) => {
+    const files = Array.from(ev.target.files || []);
     ev.target.value = '';
-  });
+    if (!files.length || photoBusy) return;
+    let ok = 0, queued = 0;
+    const errors = [];
+    for (let i = 0; i < files.length; i++) {
+      setPhotoBusy(files.length > 1 ? `Foto uploaden… (${i + 1}/${files.length})` : 'Foto uploaden…');
+      try {
+        const r = await sendPhoto(await shrinkPhoto(files[i]));
+        if (r && r.queued) queued++; else ok++;
+      } catch (err) { errors.push(err.message); }
+    }
+    setPhotoBusy(null);
+    if (ok) toast(ok === 1 ? 'Foto toegevoegd.' : ok + ' foto\'s toegevoegd.');
+    if (queued) toast('Geen verbinding: ' + (queued === 1 ? 'foto' : queued + ' foto\'s') + ' offline bewaard — wordt geüpload zodra je verbinding hebt.');
+    if (errors.length) toast('Foto niet toegevoegd: ' + errors[0], true);
+    loadPhotos();
+  }));
   loadPhotos();
 
   /* Kaart */

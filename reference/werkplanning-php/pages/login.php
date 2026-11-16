@@ -7,7 +7,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if (!csrf_check($_POST['csrf'] ?? null)) {
         $error = 'Beveiligingscontrole mislukt. Probeer opnieuw.';
     } elseif (attempt_login((string) ($_POST['email'] ?? ''), (string) ($_POST['password'] ?? ''), !empty($_POST['remember']))) {
-        redirect('/?page=planning');
+        $ret = safe_return($_SESSION['return_to'] ?? null);
+        unset($_SESSION['return_to']);
+        redirect($ret ?? '/?page=planning');
     } else {
         $error = 'E-mailadres of wachtwoord klopt niet.';
     }

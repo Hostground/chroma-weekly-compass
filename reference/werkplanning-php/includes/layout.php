@@ -74,8 +74,8 @@ function layout_header(string $title, string $active, string $actionsHtml = '', 
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="<?= e($settings['company_name']) ?>">
-<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png?v=<?= e(app_version()) ?>">
+<link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png?v=<?= e(app_version()) ?>">
 <script>window.APP = <?= json_encode([
     'csrf' => csrf_token(),
     'role' => user_role(),
@@ -105,7 +105,7 @@ function layout_header(string $title, string $active, string $actionsHtml = '', 
     <?php if ($settings['logo_url']): ?>
       <img src="<?= e($settings['logo_url']) ?>" alt="Logo van <?= e($settings['company_name']) ?>" class="brand-logo">
     <?php else: ?>
-      <span class="brand-mark"><?= icon('hard-hat') ?></span>
+      <span class="brand-mark"><img src="/assets/brand-mark.png?v=<?= e(app_version()) ?>" alt="" width="24" height="24"></span>
     <?php endif; ?>
     <span class="brand-name"><?= e($settings['company_name']) ?></span>
   </a>
@@ -193,6 +193,7 @@ function layout_footer(array $scripts = []): void
 </div>
 <div id="toasts" class="toasts"></div>
 <script src="/assets/app.js?v=<?= e(app_version()) ?>"></script>
+<script src="/assets/assignee-times.js?v=<?= e(app_version()) ?>"></script>
 <script src="/assets/task-category.js?v=<?= e(app_version()) ?>"></script>
 <script src="/assets/color-wheel.js?v=<?= e(app_version()) ?>"></script>
 <script src="/assets/vingerafdruk.js?v=<?= e(app_version()) ?>"></script>
@@ -242,8 +243,8 @@ function auth_page_start(string $title): void
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="<?= e($settings['company_name']) ?>">
-<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png?v=<?= e(app_version()) ?>">
+<link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png?v=<?= e(app_version()) ?>">
 </head>
 <body class="auth-body">
 <div class="auth-wrap">
@@ -252,7 +253,7 @@ function auth_page_start(string $title): void
       <?php if ($settings['logo_url']): ?>
         <img src="<?= e($settings['logo_url']) ?>" alt="Logo" class="brand-logo">
       <?php else: ?>
-        <span class="brand-mark"><?= icon('hard-hat') ?></span>
+        <span class="brand-mark"><img src="/assets/brand-mark.png?v=<?= e(app_version()) ?>" alt="" width="24" height="24"></span>
       <?php endif; ?>
       <span class="brand-name"><?= e($settings['company_name']) ?></span>
     </div>

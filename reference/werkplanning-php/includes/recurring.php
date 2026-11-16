@@ -216,6 +216,8 @@ function recurring_row_out(array $r, array $names): array
         'task_type' => ($r['task_type'] ?? 'standard') === 'todo' ? 'todo' : 'standard',
         'category' => (string) ($r['category'] ?? ''),
         'next_on' => $r['status'] === 'active' ? recurring_next_date($r) : null,
+        'created_by' => $r['created_by'] ?? null,
+        'creator_name' => !empty($r['created_by']) ? ($names[$r['created_by']] ?? '') : '',
     ];
 }
 
@@ -286,6 +288,13 @@ function recurring_generate(?string $onlyId = null): int
     $sql = "SELECT * FROM recurring_tasks WHERE status = 'active'" . ($onlyId ? ' AND id = ?' : '');
     $rows = db_all($sql, $onlyId ? [$onlyId] : []);
     $created = 0;
+    // 1.10.10: open losse taken van herhalingen met meerdere medewerkers bijwerken.
+    try {
+        db_run("UPDATE todo_items i JOIN recurring_task_occurrences o ON o.todo_id = i.id
+                JOIN recurring_tasks r ON r.id = o.recurring_task_id
+                SET i.assignee_ids = r.assignee_ids
+                WHERE i.is_done = 0 AND i.assignee_ids IS NULL AND r.assignee_ids LIKE '%,%'");
+    } catch (Throwable) {}
     $today = new DateTimeImmutable('today', app_timezone());
     foreach ($rows as $r) {
         if (($r['task_type'] ?? 'standard') === 'todo') {
@@ -304,8 +313,8 @@ function recurring_generate(?string $onlyId = null): int
                 try {
                     db_run('INSERT INTO recurring_task_occurrences (id, recurring_task_id, occurs_on, task_id, todo_id) VALUES (?,?,?,NULL,?)', [uuid(), $r['id'], $date, $todoId]);
                     db_run(
-                        'INSERT INTO todo_items (id, title, description, assigned_to, created_by, position) VALUES (?,?,?,?,?,?)',
-                        [$todoId, mb_substr((string) $r['title'], 0, 255), (string) $r['description'], $r['assignee_id'], $r['created_by'], -time()]
+                        'INSERT INTO todo_items (id, title, description, assigned_to, assignee_ids, created_by, position) VALUES (?,?,?,?,?,?,?)',
+                        [$todoId, mb_substr((string) $r['title'], 0, 255), (string) $r['description'], ($rid = recurring_assignee_ids($r))[0] ?? null, $rid ? implode(',', $rid) : null, $r['created_by'], -time()]
                     );
                     if ($pdo->inTransaction()) { $pdo->commit(); }
                     $created++;
@@ -638,9 +647,16 @@ function recurring_bulk(array $in): array
     foreach (['requires_confirmation', 'notify', 'in_monthly'] as $k) {
         if (array_key_exists($k, $f)) $data[$k] = !empty($f[$k]) ? 1 : 0;
     }
-    if (!$data) {
+    $planner = null;
+    if (array_key_exists('created_by', $f)) {
+        $planner = valid_planner_id($f['created_by']);
+        if ($planner === null) json_error('Kies een geldige planner.');
+    }
+    if (!$data && $planner === null) {
         json_error('Vink aan wat je wil wijzigen.');
     }
+    if ($planner !== null) recurring_set_planner($ids, $planner);
+    if (!$data) return ['count' => count($ids), 'created' => 0];
     $set = implode(', ', array_map(static fn($c) => "$c = ?", array_keys($data)));
     db_run("UPDATE recurring_tasks SET $set WHERE id IN ($ph)", [...array_values($data), ...$ids]);
     recurring_sync_all_day($ids);
@@ -649,4 +665,24 @@ function recurring_bulk(array $in): array
         $created += recurring_generate($id);
     }
     return ['count' => count($ids), 'created' => $created];
+}
+
+/**
+ * 1.10.9: zet de planner ("ingepland door") van regels én van hun nog open
+ * taken vanaf vandaag. Voltooide taken en het verleden blijven ongemoeid.
+ */
+function recurring_set_planner(array $ids, string $plannerId): void
+{
+    if (!$ids) return;
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    db_run("UPDATE recurring_tasks SET created_by = ? WHERE id IN ($ph)", [$plannerId, ...$ids]);
+    $today = (new DateTimeImmutable('today', app_timezone()))->format('Y-m-d');
+    db_run("UPDATE tasks t JOIN recurring_task_occurrences o ON o.task_id = t.id
+        SET t.created_by = ? WHERE o.recurring_task_id IN ($ph) AND o.occurs_on >= ? AND t.status <> 'done'", [$plannerId, ...$ids, $today]);
+    try {
+        db_run("UPDATE todo_items i JOIN recurring_task_occurrences o ON o.todo_id = i.id
+            SET i.created_by = ? WHERE o.recurring_task_id IN ($ph) AND o.occurs_on >= ? AND i.is_done = 0", [$plannerId, ...$ids, $today]);
+    } catch (Throwable) {
+        // Oudere installaties zonder losse taken: niets te doen.
+    }
 }

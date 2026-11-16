@@ -153,6 +153,8 @@
   const allowSwitch = page.dataset.switch === '1';
   let view = WP.absenceView(page.dataset.view);
   if (allowSwitch) { try { view = WP.absenceView(localStorage.getItem(VKEY) || view); } catch (_) {} }
+  /* 1.10.17: link uit het maandagoverzicht opent meteen de kalender. */
+  { const qv = new URLSearchParams(location.search).get('view'); if (qv && allowSwitch) view = WP.absenceView(qv); }
   const st = { items: [], user: '', tab: isPlanner ? 'pending' : 'upcoming', calMode: window.innerWidth < 640 ? 'week' : 'month', calStart: new Date(), dash: '' };
 
   if (allowSwitch) {

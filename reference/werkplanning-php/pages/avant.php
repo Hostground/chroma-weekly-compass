@@ -25,11 +25,12 @@ layout_header('Avant 530', 'avant', '', 'Avant 530');
 
 <section class="card avx-hero" id="avx-hero" data-mower="off" data-running="0"><div class="avx-hero-body">
   <div class="avx-machine" aria-hidden="true">
-    <img src="assets/avant-530.png" alt="Avant 530" class="avx-photo" loading="lazy">
+    <img src="assets/avant-530.png" alt="Avant 530" class="avx-photo avx-photo-base" loading="lazy">
+    <img src="assets/avant-klepelmaaier.png" alt="Avant met klepelmaaier" class="avx-photo avx-photo-mower" loading="lazy">
   </div>
   <div class="avx-meter">
     <p class="avx-label">Urenteller</p>
-    <p class="avx-hours" id="avant-hours">—</p>
+    <div class="avx-hours-row"><p class="avx-hours" id="avant-hours">—</p><button type="button" class="avx-correct" id="avant-correct-btn" aria-label="Stand invoeren" title="Stand invoeren">✎</button></div>
     <p class="muted" id="avant-week">&nbsp;</p>
     <p class="avx-mower-note" id="avx-mower-note">Alleen Avant</p>
   </div>
@@ -48,13 +49,14 @@ layout_header('Avant 530', 'avant', '', 'Avant 530');
 </div>
 
 <section class="card avx-control" id="avx-control"><div class="avx-control-body">
-  <button type="button" class="btn avant-start avx-go" id="avant-toggle"><span class="avx-go-ico">▶</span><span class="avx-go-txt">Start Avant</span></button>
   <div class="avx-control-mid">
     <div class="avant-timer avx-timer" id="avant-timer">00:00:00</div>
     <p class="muted avx-info" id="avant-session-info">Geen sessie actief.</p>
   </div>
-  <label class="avx-switch" id="avant-att-switch" hidden><input type="checkbox" id="avant-att-on"><span class="avx-switch-track"><span></span></span><span>Met klepelmaaier</span></label>
-  <button type="button" class="btn btn-ghost btn-sm avx-correct" id="avant-correct-btn">Stand invoeren</button>
+  <div class="avx-split">
+    <label class="avx-att-chip" id="avant-att-switch" hidden><input type="checkbox" id="avant-att-on"><span class="avx-att-box" aria-hidden="true"></span><span class="avx-att-txt">Maaier</span></label>
+    <button type="button" class="btn avant-start avx-go" id="avant-toggle"><span class="avx-go-ico">▶</span><span class="avx-go-txt">Start</span></button>
+  </div>
 </div></section>
 
 <section class="card avx-logcard"><div class="card-body">
