@@ -2319,6 +2319,8 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .mailq-dot { width: 7px; height: 7px; border-radius: 50%; background: #7CFC9A; animation: mailq-blink 1.2s steps(2) infinite; }
 @keyframes mailq-blink { 50% { opacity: .2; } }
 .mailq-full { max-height: 0; opacity: 0; transform: translateX(-20px); transition: max-height .35s ease, opacity .25s ease .1s, transform .35s ease; width: max-content; max-width: 100%; }
+/* 1.10.25: dicht niet meetellen in de breedte -> geen overtollig zwart */
+.mailq:not(.open) .mailq-full { position: absolute; left: 0; top: 0; pointer-events: none; }
 .mailq.open .mailq-short { display: none; }
 .mailq.open .mailq-full { max-height: 60vh; opacity: 1; transform: none; overflow: auto; }
 .mailq-head { color: #b9f5c8; border-bottom: 1px dashed #2c5a3e; padding-bottom: 4px; margin-bottom: 4px; }
