@@ -2341,3 +2341,5 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .pending-modal .pending-body{max-height:none;overflow:visible;padding-bottom:.5rem}
 .pending-modal .pending-body{min-height:14rem}
 .pending-menu.is-up{top:auto;bottom:calc(100% + .3rem)}
+
+.desc-toggle-under{display:inline-block;margin:-.35rem 0 .6rem;font-size:.85rem}

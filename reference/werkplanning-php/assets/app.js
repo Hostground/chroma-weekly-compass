@@ -373,6 +373,8 @@
           <p class="modal-desc">Vul de gegevens van de taak in.</p>
         </div>
         <div class="field task-title-field"><label for="f-title">Titel</label><input id="f-title" type="text" lang="nl" spellcheck="true" autocorrect="on" autocapitalize="sentences" value="${escapeHtml(task ? task.title : (pre.title || ''))}" autocomplete="off" required>${templates.length ? '<div id="f-template-suggestions" class="template-suggestions hidden"></div>' : ''}</div>
+        <button type="button" class="link-btn desc-toggle-under" id="f-desc-toggle">+ Omschrijving</button>
+        <div class="field${pre.description ? '' : ' hidden'}" id="f-desc-field" data-desc-slot><label for="f-desc">Omschrijving</label><textarea id="f-desc" rows="2" lang="nl" spellcheck="true" autocorrect="on" autocapitalize="sentences">${escapeHtml(task ? task.description : (pre.description || ''))}</textarea></div>
         <div class="cat-tag-row"><button type="button" class="cat-tag" id="f-cat-btn" aria-expanded="false"><span class="cat-tag-ic" aria-hidden="true">🏷️</span><span id="f-cat-label">Categorie toevoegen</span><span class="cat-tag-auto hidden" id="f-cat-auto">auto</span></button>
           <div class="cat-pop hidden" id="f-cat-pop" role="group" aria-label="Categorie"></div></div>
         <div class="field-row">
@@ -392,10 +394,8 @@
           <div id="f-per-person" class="per-person hidden"></div>
         </div>
         <div class="task-extras">
-          <button type="button" class="link-btn" id="f-desc-toggle">+ Omschrijving</button>
           <button type="button" class="link-btn" id="f-photo-toggle" aria-expanded="false">📷 Foto's toevoegen</button>
         </div>
-        <div class="field${pre.description ? '' : ' hidden'}" id="f-desc-field" data-desc-slot><label for="f-desc">Omschrijving</label><textarea id="f-desc" rows="2" lang="nl" spellcheck="true" autocorrect="on" autocapitalize="sentences">${escapeHtml(task ? task.description : (pre.description || ''))}</textarea></div>
         <div class="field hidden" id="f-photo-panel">
           <div class="photo-pick-actions">
             <label class="btn btn-outline btn-sm">Foto maken<input type="file" id="f-photo-cam" accept="image/*" capture="environment" hidden></label>
@@ -557,6 +557,19 @@
     descToggle.addEventListener('click', () => { openDesc(); $('#f-desc').focus(); });
     $('#f-desc').addEventListener('input', () => { if ($('#f-desc').value) openDesc(); });
     if ($('#f-desc').value.trim()) openDesc();
+    /* 1.10.23: lange titel automatisch splitsen naar omschrijving. */
+    const autoSplitTitle = () => {
+      const ti = $('#f-title'), de = $('#f-desc');
+      const r = window.WP.splitLongTitle(ti.value);
+      if (!r) return false;
+      ti.value = r.title;
+      de.value = r.rest + (de.value.trim() ? '\n\n' + de.value : '');
+      openDesc();
+      if (typeof toast === 'function') toast('Lange titel ingekort; de rest staat in de omschrijving.');
+      return true;
+    };
+    $('#f-title').addEventListener('change', autoSplitTitle);
+    $('#f-title').addEventListener('paste', () => setTimeout(autoSplitTitle, 0));
 
     const timedBox = $('#f-timed');
     const timedWrap = $('#f-timed-wrap');
@@ -781,6 +794,7 @@
 
     const plannerPick = window.WP.bindPlannerFold(backdrop);
     $('#f-save').addEventListener('click', async () => {
+      autoSplitTitle();
       const body = {
         created_by: plannerPick(),
         category: (() => { const n = document.getElementById('f-cat-new'); return (n && n.value.trim() && !catPop.classList.contains('hidden')) ? n.value.trim() : category; })(),

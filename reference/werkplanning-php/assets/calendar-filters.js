@@ -61,4 +61,23 @@
     if (list.length > 1 && ok > 0) return { text: ok + '/' + list.length + ' bevestigd', cls: 'badge-partial-conf', title: ok + ' van ' + list.length + ' medewerkers heeft bevestigd' };
     return { text: 'Te bevestigen', cls: 'badge-unconfirmed', title: '' };
   };
+  /* 1.10.23: splits een te lange titel op een natuurlijk breekpunt; null als het niet hoeft. */
+  WP.splitLongTitle = function (raw, max) {
+    max = max || 70;
+    const text = String(raw || '').replace(/\r/g, '').trim();
+    if (!text) return null;
+    let cut = -1;
+    const nl = text.indexOf('\n');
+    if (nl > 0) cut = nl;
+    else if (text.length > max) {
+      const m = /[.!?;:](\s|$)/g; let r;
+      while ((r = m.exec(text)) && r.index < max) { if (r.index >= 8) cut = r.index + 1; }
+      if (cut < 0) { const sp = text.lastIndexOf(' ', max); cut = sp > 15 ? sp : max; }
+    }
+    if (cut < 0) return null;
+    const title = text.slice(0, cut).trim().replace(/[.;:]$/, '').trim();
+    const rest = text.slice(cut).trim();
+    if (!title || !rest) return null;
+    return { title: title, rest: rest };
+  };
 })(window.WP = window.WP || {});
