@@ -2313,7 +2313,7 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .mailq { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 900;
   font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #7CFC9A; background: rgba(12,16,14,.94);
   border: 1px solid #1f3b2a; border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.35); cursor: pointer;
-  max-width: 190px; overflow: hidden; transition: max-width .35s ease, padding .35s ease; padding: 5px 10px; }
+  max-width: calc(100vw - 24px); overflow: hidden; transition: max-width .35s ease, padding .35s ease; padding: 5px 10px; }
 .mailq.open { max-width: min(420px, calc(100vw - 24px)); cursor: default; padding: 8px 12px; }
 .mailq-short { white-space: nowrap; display: flex; align-items: center; gap: 6px; }
 .mailq-dot { width: 7px; height: 7px; border-radius: 50%; background: #7CFC9A; animation: mailq-blink 1.2s steps(2) infinite; }
