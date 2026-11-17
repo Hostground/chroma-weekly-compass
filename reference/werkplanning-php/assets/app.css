@@ -2331,7 +2331,8 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .mailq-k { color: #8fc7ff; }
 .mailq-subj { color: #a9d8b6; padding-left: 1ch; white-space: normal; max-width: 52ch; }
 .mailq-confirm { margin-top: 6px; color: #e8d27a; }
-@media (max-width: 760px) { .mailq { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+.mailq-env{display:none;font-size:14px;line-height:1}
+@media (max-width: 760px) { .mailq { bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); padding: 4px 8px; } .mailq-lbl{display:none} .mailq-env{display:inline} }
 @media (prefers-reduced-motion: reduce) { .mailq, .mailq-full { transition: none; } .mailq-dot { animation: none; } }
 
 /* 1.10.21 – deels bevestigd (bv. 1/2) */

@@ -22,7 +22,7 @@
     const actions = confirming
       ? `<div class="mailq-confirm">${n} bericht${n > 1 ? 'en' : ''} nu versturen? <button type="button" data-q="yes">[ ja ]</button><button type="button" data-q="no">[ nee ]</button></div>`
       : `<button type="button" class="mailq-send" data-q="send"${busy ? ' disabled' : ''}>[ ${busy ? 'bezig…' : 'nu alles versturen'} ]</button>`;
-    el.innerHTML = `<div class="mailq-short"><span class="mailq-dot"></span>&gt; wachtrij: ${n} · ${when(data.next_send_at)}</div>
+    el.innerHTML = `<div class="mailq-short"><span class="mailq-dot"></span><span class="mailq-lbl">&gt; wachtrij:</span><span class="mailq-env" aria-label="wachtrij">✉</span> ${n} · ${when(data.next_send_at)}</div>
       <div class="mailq-full"><div class="mailq-head">$ wachtrij — ${n} bericht(en), ${data.items} item(s)</div>${rows}${actions}</div>`;
   }
 
