@@ -1061,7 +1061,9 @@ function wpBuzzStop(h, done) { clearInterval(h); wpVibrate(done ? [100, 60, 150]
       if (opener) {
         ev.preventDefault();
         const m = opener.nextElementSibling; const was = !m.hidden;
-        closeMenus(); m.hidden = was; return;
+        closeMenus(); m.hidden = was;
+        if (!m.hidden) { m.classList.remove('is-up'); const box = (opener.closest('.modal') || document.body).getBoundingClientRect(); const r = m.getBoundingClientRect(); if (r.bottom > box.bottom - 8 && opener.getBoundingClientRect().top - box.top > r.height + 8) m.classList.add('is-up'); }
+        return;
       }
       const opt = ev.target.closest('[data-ch]');
       if (opt && !opt.disabled) { closeMenus(); send(opt.dataset.scope, opt.dataset.ch); return; }

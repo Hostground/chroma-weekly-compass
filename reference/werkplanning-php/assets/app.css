@@ -2336,3 +2336,8 @@ body.tour-lock{overflow:hidden;touch-action:none}
 
 /* 1.10.21 – deels bevestigd (bv. 1/2) */
 .badge-partial-conf{background:#fefce8;color:#a16207;border:1px dashed #facc15;font-weight:600}
+
+/* 1.10.22 — Nog te bevestigen: geen scroll binnen scroll, herinnermenu wordt niet afgekapt */
+.pending-modal .pending-body{max-height:none;overflow:visible;padding-bottom:.5rem}
+.pending-modal .pending-body:has(.pending-item:only-of-type){min-height:9rem}
+.pending-menu.is-up{top:auto;bottom:calc(100% + .3rem)}
