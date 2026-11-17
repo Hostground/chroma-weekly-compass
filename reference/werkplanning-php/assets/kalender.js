@@ -89,6 +89,43 @@
   }
   function PC(t) { return ' pc'; }
   function PV(t) { return '--pc:' + dotHex(t) + ';'; }
+  function inList(s, v) { return WP.filterList(s).includes(v); }
+  function toggleIn(s, v) { const l = WP.filterList(s); const i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else l.push(v); return l.join(','); }
+  /* 1.10.26: meerdere medewerkers = meerdere kleuren, met tooltip per stipje. */
+  function taskIds(t) { return Array.isArray(t.assignee_ids) && t.assignee_ids.length ? t.assignee_ids : (t.assignee_id ? [t.assignee_id] : ['']); }
+  function nameOf(id, t) {
+    if (!id) return 'Niet toegewezen';
+    const a = (t.assignees || []).find((x) => x.id === id);
+    return a ? a.name : ((people.find((p) => p.id === id) || {}).full_name || 'Onbekend');
+  }
+  function dotLabel(t, id) {
+    if (dotColor === 'person') {
+      const a = (t.assignees || []).find((x) => x.id === id);
+      const conf = a && t.requires_confirmation && !t.confirmed_at && t.status !== 'done' ? (a.confirmed ? ' (bevestigd)' : ' (te bevestigen)') : '';
+      return nameOf(id, t) + conf;
+    }
+    if (dotColor === 'status') return 'Status: ' + String(STATUS_LABELS[t.status] || t.status).replace(/^\S+\s/, '');
+    if (dotColor === 'creator') return 'Ingepland door: ' + (t.creator_name || 'Onbekend');
+    return 'Soort: ' + TYPE_LABELS[WP.calendarTaskType(t)];
+  }
+  function dotsHtml(t, cls) {
+    if (dotColor !== 'person') return `<span class="${cls}" title="${escapeHtml(dotLabel(t))}"></span>`;
+    return taskIds(t).map((id) => `<span class="${cls}" style="--pc:${personColor(id)}" title="${escapeHtml(dotLabel(t, id))}"></span>`).join('');
+  }
+  function barStyle(t) {
+    const ids = taskIds(t);
+    if (dotColor !== 'person' || ids.length < 2) return '';
+    const n = ids.length;
+    return 'background:linear-gradient(to bottom,' + ids.map((id, i) => personColor(id) + ' ' + (i * 100 / n) + '% ' + ((i + 1) * 100 / n) + '%').join(',') + ') !important;';
+  }
+  function taskTip(t) {
+    const lines = [t.title];
+    if (String(t.description || '').trim()) lines.push('Omschrijving: ' + String(t.description).trim());
+    const names = taskIds(t).filter(Boolean).map((id) => nameOf(id, t));
+    lines.push((names.length > 1 ? 'Medewerkers: ' : 'Medewerker: ') + (names.join(', ') || 'Niet toegewezen'));
+    lines.push('Tijd: ' + (t.all_day ? 'Hele dag' : fmt.time(new Date(t.starts_at)) + ' – ' + fmt.time(new Date(t.ends_at))));
+    return lines.join('\n');
+  }
   function DUC(t) { return dotColor === 'status' ? UC(t) : ''; }
   function colorBar() {
     const labels = { status: 'Status', creator: 'Planner', person: 'Medewerker', type: 'Soort' };
@@ -112,7 +149,7 @@
     const active = dotColor === 'status' ? statusFilter : dotColor === 'type' ? typeFilter : (dotColor === 'creator' ? creatorFilter : personFilter);
     const norm = (k) => (dotColor !== 'type' && dotColor !== 'status' && k === '' ? 'none' : k);
     return '<div class="cal-dot-legend">' + [...seen.entries()].map(([k, v]) =>
-      `<span class="cal-leg${active === norm(k) ? ' is-active' : ''}${active && active !== norm(k) ? ' is-dim' : ''}">`
+      `<span class="cal-leg${inList(active, norm(k)) ? ' is-active' : ''}${active && !inList(active, norm(k)) ? ' is-dim' : ''}">`
       + (k ? `<button type="button" class="cal-leg-dot" title="Kleur kiezen" aria-label="Kleur kiezen voor ${escapeHtml(v.name)}" data-colorkey="${escapeHtml(colorKey(k))}" data-colorname="${escapeHtml(v.name)}" data-base="${escapeHtml(baseFor(k))}" data-current="${escapeHtml(hexFor(k))}"><i style="background:${v.color}"></i></button>` : `<i style="background:${v.color}"></i>`)
       + `<button type="button" data-leg="${escapeHtml(norm(k))}">${escapeHtml(v.name)}</button></span>`).join('') + '</div>'
       + '<p class="cal-leg-hint">Tik op een bolletje om de kleur te kiezen.</p>';
@@ -160,15 +197,15 @@
   function renderCategories() {
     const sel = document.getElementById('cal-category');
     if (!sel) return;
-    const cats = [...new Set(allTasks.map((t) => String(t.category || '').trim()).filter(Boolean).concat(categoryFilter && categoryFilter !== 'none' ? [categoryFilter] : []))].sort((a, b) => a.localeCompare(b, 'nl'));
+    const cats = [...new Set(allTasks.map((t) => String(t.category || '').trim()).filter(Boolean).concat(WP.filterList(categoryFilter).filter((c) => c !== 'none')))].sort((a, b) => a.localeCompare(b, 'nl'));
     sel.innerHTML = '<option value="">Alle categorieën</option>' + cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') + '<option value="none">Zonder categorie</option>';
-    sel.value = categoryFilter;
   }
   function rerender() {
     renderCategories();
     applyFilter();
     renderColorBox();
     renderLegend();
+    syncMsel();
     const p = period();
     el.dataset.calStyle = calStyle;
     if (view === 'list') renderList();
@@ -181,15 +218,15 @@
     peopleEl.innerHTML = `<button type="button" class="cal-person${personFilter ? '' : ' is-active'}" data-person=""><span class="cal-av cal-av-all">∗</span>Allemaal</button>`
       + people.map((p) => {
         const n = p.full_name || p.email || '';
-        return `<button type="button" class="cal-person${personFilter === p.id ? ' is-active' : ''}" data-person="${escapeHtml(p.id)}"><span class="cal-av" style="background:${personColor(p.id)}">${escapeHtml(initials(n))}</span>${escapeHtml(n.split(/\s+/)[0])}</button>`;
+        return `<button type="button" class="cal-person${inList(personFilter, p.id) ? ' is-active' : ''}" data-person="${escapeHtml(p.id)}"><span class="cal-av" style="background:${personColor(p.id)}">${escapeHtml(initials(n))}</span>${escapeHtml(n.split(/\s+/)[0])}</button>`;
       }).join('')
-      + `<button type="button" class="cal-person${personFilter === 'none' ? ' is-active' : ''}" data-person="none"><span class="cal-av" style="background:${personColor('')}">–</span>Niet toegewezen</button>`;
+      + `<button type="button" class="cal-person${inList(personFilter, 'none') ? ' is-active' : ''}" data-person="none"><span class="cal-av" style="background:${personColor('')}">–</span>Niet toegewezen</button>`;
   }
   if (peopleEl) peopleEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-person]');
     if (!b) return;
-    personFilter = personFilter === b.dataset.person ? '' : b.dataset.person;
-    if (personSel) personSel.value = personFilter;
+    if (!b.dataset.person) { personFilter = ''; page = 1; savePrefs(); rerender(); return; }
+    personFilter = toggleIn(personFilter, b.dataset.person);
     page = 1; savePrefs(); rerender();
   });
   let selected = startOfDay(new Date());
@@ -259,10 +296,10 @@
       const e2 = new Date(t.ends_at);
       const sub = [t.assignee_name || 'Niet toegewezen', t.address || ''].filter(Boolean).join(' · ');
       html += `<div role="button" tabindex="0" class="agenda-item${UC(t)}" data-task="${t.id}" style="${PV(t)}">
-        <span class="agenda-bar dot-${t.status}${PC(t)}"></span>
+        <span class="agenda-bar dot-${t.status}${PC(t)}" style="${barStyle(t)}" title="${escapeHtml(dotColor === 'person' ? taskIds(t).map((id) => dotLabel(t, id)).join(', ') : dotLabel(t))}"></span>
         <span class="agenda-main">
           <span class="agenda-time">${t.all_day ? 'Hele dag' : fmt.time(s2) + ' – ' + fmt.time(e2)} ${recBadge(t)}</span>
-          <span class="agenda-title">${escapeHtml(t.title)}</span>
+          <span class="agenda-title" title="${escapeHtml(taskTip(t))}">${escapeHtml(t.title)}</span>
           <span class="agenda-sub">${escapeHtml(sub)}</span>
         </span>
         <span class="agenda-side"><span class="agenda-status chip-${t.status}">${escapeHtml(STATUS[t.status] || t.status)}</span>${recEdit(t)}</span>
@@ -281,14 +318,14 @@
       const dayTasks = tasks.filter((t) => isSameDay(new Date(t.starts_at), day));
       html += `<div class="month-cell${other ? ' is-other' : ''}${day.getDay() === 0 || day.getDay() === 6 ? ' is-weekend' : ''}${isSameDay(day, today) ? ' is-today' : ''}${isSameDay(day, selected) ? ' is-selected' : ''}" data-date="${stamp(day)}">
         <span class="day-num">${day.getDate()}</span>`;
-      html += '<span class="dots">' + dayTasks.slice(0, 6).map((t) => '<span class="dot dot-' + t.status + DUC(t) + PC(t) + '" style="' + PV(t) + '"></span>').join('') + '</span>';
+      html += '<span class="dots">' + dayTasks.slice(0, 6).map((t) => '<span class="dot dot-' + t.status + DUC(t) + PC(t) + '" style="' + PV(t) + '" title="' + escapeHtml(dotLabel(t, taskIds(t)[0])) + '"></span>').join('') + '</span>';
       if (calStyle !== 'panel') {
         const parts = WP.splitDayTasks(dayTasks, day);
         const rec = parts.recurring;
         const cut = WP.cellOverflow(parts.regular, isMobile() ? 4 : 3);
         cut.shown.forEach((t) => {
           const done = t.status === 'done';
-          html += `<button class="chip qchip chip-${t.status}${UC(t)}${PC(t)}" data-task="${t.id}" style="${PV(t)}"><span class="qdot"></span><span class="qtitle">${done && !isMobile() ? '✓ ' : ''}${escapeHtml(t.title)}</span>${t.all_day ? '' : '<span class="qtime">' + fmt.time(new Date(t.starts_at)) + '</span>'}</button>`;
+          html += `<button class="chip qchip chip-${t.status}${UC(t)}${PC(t)}" data-task="${t.id}" style="${PV(t)}" title="${escapeHtml(taskTip(t))}"><span class="qdots">${dotsHtml(t, 'qdot')}</span><span class="qtitle">${done && !isMobile() ? '✓ ' : ''}${escapeHtml(t.title)}</span>${t.all_day ? '' : '<span class="qtime">' + fmt.time(new Date(t.starts_at)) + '</span>'}</button>`;
         });
         if (cut.more) html += `<button type="button" class="more-link" data-day-open>+${cut.more}</button>`;
         if (rec.length) {
@@ -323,10 +360,10 @@
       }
       const sub = [t.assignee_name || 'Niet toegewezen', t.address || ''].filter(Boolean).join(' · ');
       html += `<div role="button" tabindex="0" class="agenda-item${UC(t)}" data-task="${t.id}" style="${PV(t)}">
-        <span class="agenda-bar dot-${t.status}${PC(t)}"></span>
+        <span class="agenda-bar dot-${t.status}${PC(t)}" style="${barStyle(t)}" title="${escapeHtml(dotColor === 'person' ? taskIds(t).map((id) => dotLabel(t, id)).join(', ') : dotLabel(t))}"></span>
         <span class="agenda-main">
           <span class="agenda-time">${t.all_day ? 'Hele dag' : fmt.time(s2) + ' – ' + fmt.time(e2)} ${recBadge(t)}</span>
-          <span class="agenda-title">${escapeHtml(t.title)}</span>
+          <span class="agenda-title" title="${escapeHtml(taskTip(t))}">${escapeHtml(t.title)}</span>
           <span class="agenda-sub">${escapeHtml(sub)}</span>
         </span>
         <span class="agenda-side"><span class="agenda-status chip-${t.status}">${escapeHtml(STATUS[t.status] || t.status)}</span>${recEdit(t)}</span>
@@ -363,10 +400,10 @@
     const lg = ev.target.closest('[data-leg]');
     if (lg) {
       const v = lg.dataset.leg;
-      if (dotColor === 'status') { statusFilter = statusFilter === v ? '' : v; const ss = document.getElementById('cal-status'); if (ss) ss.value = statusFilter; }
-      else if (dotColor === 'type') { typeFilter = typeFilter === v ? '' : v; const ts = document.getElementById('cal-type'); if (ts) ts.value = typeFilter; }
-      else if (dotColor === 'creator') creatorFilter = creatorFilter === v ? '' : v;
-      else { personFilter = personFilter === v ? '' : v; if (personSel) personSel.value = personFilter; }
+      if (dotColor === 'status') { statusFilter = toggleIn(statusFilter, v);}
+      else if (dotColor === 'type') { typeFilter = toggleIn(typeFilter, v);}
+      else if (dotColor === 'creator') creatorFilter = toggleIn(creatorFilter, v);
+      else { personFilter = toggleIn(personFilter, v); }
       page = 1; savePrefs(); rerender(); return true;
     }
     return false;
@@ -377,10 +414,10 @@
     const lg = ev.target.closest('[data-leg]');
     if (lg) {
       const v = lg.dataset.leg;
-      if (dotColor === 'status') { statusFilter = statusFilter === v ? '' : v; const ss = document.getElementById('cal-status'); if (ss) ss.value = statusFilter; }
-      else if (dotColor === 'type') { typeFilter = typeFilter === v ? '' : v; const ts = document.getElementById('cal-type'); if (ts) ts.value = typeFilter; }
-      else if (dotColor === 'creator') creatorFilter = creatorFilter === v ? '' : v;
-      else { personFilter = personFilter === v ? '' : v; if (personSel) personSel.value = personFilter; }
+      if (dotColor === 'status') { statusFilter = toggleIn(statusFilter, v);}
+      else if (dotColor === 'type') { typeFilter = toggleIn(typeFilter, v);}
+      else if (dotColor === 'creator') creatorFilter = toggleIn(creatorFilter, v);
+      else { personFilter = toggleIn(personFilter, v); }
       page = 1; savePrefs(); rerender(); return;
     }
     const pg = ev.target.closest('[data-page]');
@@ -487,16 +524,9 @@
     api('profiles').then((list) => {
       people = list || [];
       personSel.insertAdjacentHTML('beforeend', people.map((p) => `<option value="${p.id}">${escapeHtml(p.full_name || p.email || '')}</option>`).join(''));
-      if (personFilter && !personSel.querySelector('option[value="' + CSS.escape(personFilter) + '"]')) personFilter = '';
-      personSel.value = personFilter;
-      renderPeople();
+      personFilter = WP.filterList(personFilter).filter((id) => id === 'none' || people.some((p) => p.id === id)).join(',');
+      renderPeople(); syncMsel();
     }).catch(() => {});
-    personSel.addEventListener('change', () => {
-      personFilter = personSel.value;
-      savePrefs();
-      page = 1;
-      rerender();
-    });
   } else personFilter = '';
   if (colorChk) {
     colorChk.checked = dotColor === 'person';
@@ -549,18 +579,51 @@
   const typeSel = document.getElementById('cal-type');
   const resetBtn = document.getElementById('cal-reset');
   if (qEl) { qEl.value = query; qEl.addEventListener('input', () => { query = qEl.value; page = 1; rerender(); savePrefs(); }); }
-  if (statusSel) { statusSel.value = statusFilter; statusSel.addEventListener('change', () => { statusFilter = statusSel.value; page = 1; rerender(); savePrefs(); }); }
+  
   const catSel = document.getElementById('cal-category');
-  if (catSel) catSel.addEventListener('change', () => { categoryFilter = catSel.value; page = 1; rerender(); savePrefs(); });
-  if (typeSel) { typeSel.value = typeFilter; typeSel.addEventListener('change', () => { typeFilter = typeSel.value; page = 1; rerender(); savePrefs(); }); }
+  
+  const MSEL = [
+    { sel: personSel, label: 'Medewerkers', get: () => personFilter, set: (v) => { personFilter = v; } },
+    { sel: statusSel, label: 'Status', get: () => statusFilter, set: (v) => { statusFilter = v; } },
+    { sel: typeSel, label: 'Types', get: () => typeFilter, set: (v) => { typeFilter = v; } },
+    { sel: catSel, label: 'Categorieën', get: () => categoryFilter, set: (v) => { categoryFilter = v; } },
+  ].filter((m) => m.sel);
+  MSEL.forEach((m) => {
+    m.sel.hidden = true;
+    m.box = document.createElement('div');
+    m.box.className = 'msel';
+    m.sel.after(m.box);
+    m.box.addEventListener('click', (e) => {
+      if (e.target.closest('.msel-btn')) {
+        const open = !m.box.classList.contains('open');
+        MSEL.forEach((o) => o.box.classList.remove('open'));
+        m.box.classList.toggle('open', open);
+      } else if (e.target.closest('.msel-clear')) { m.set(''); page = 1; rerender(); savePrefs(); }
+    });
+    m.box.addEventListener('change', (e) => {
+      const cb = e.target.closest('input[type=checkbox]');
+      if (!cb) return;
+      m.set(toggleIn(m.get(), cb.value)); page = 1; rerender(); savePrefs();
+    });
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.msel')) MSEL.forEach((m) => m.box.classList.remove('open')); });
+  function syncMsel() {
+    MSEL.forEach((m) => {
+      const opts = [...m.sel.options].filter((o) => o.value !== '');
+      const chosen = WP.filterList(m.get());
+      const all = m.sel.options[0] ? m.sel.options[0].textContent : m.label;
+      const text = !chosen.length ? all : chosen.length === 1 ? ((opts.find((o) => o.value === chosen[0]) || {}).textContent || m.label + ' (1)') : m.label + ' (' + chosen.length + ')';
+      const open = m.box.classList.contains('open');
+      m.box.innerHTML = `<button type="button" class="msel-btn${chosen.length ? ' is-set' : ''}" aria-haspopup="true">${escapeHtml(text)} ▾</button><div class="msel-pop"><div class="msel-head"><span>Kies ${escapeHtml(m.label.toLowerCase())}</span>${chosen.length ? '<button type="button" class="msel-clear">Wis selectie</button>' : ''}</div>`
+        + opts.map((o) => `<label class="msel-opt"><input type="checkbox" value="${escapeHtml(o.value)}"${chosen.includes(o.value) ? ' checked' : ''}>${m.sel === personSel && o.value !== 'none' ? `<i style="background:${personColor(o.value)}"></i>` : ''}<span>${escapeHtml(o.textContent)}</span></label>`).join('') + '</div>';
+      m.box.classList.toggle('open', open);
+    });
+  }
+  syncMsel();
   if (resetBtn) {
     resetBtn.hidden = !(personFilter || creatorFilter || statusFilter || typeFilter || categoryFilter || query);
     resetBtn.addEventListener('click', () => {
       personFilter = creatorFilter = statusFilter = typeFilter = categoryFilter = query = '';
-      if (catSel) catSel.value = '';
-      if (personSel) personSel.value = '';
-      if (statusSel) statusSel.value = '';
-      if (typeSel) typeSel.value = '';
       if (qEl) qEl.value = '';
       page = 1; rerender(); savePrefs();
     });

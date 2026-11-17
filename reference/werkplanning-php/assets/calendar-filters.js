@@ -1,19 +1,25 @@
 /* Gedeelde kalenderfilterlogica voor eenmalige en terugkerende taken. */
 (function () {
+  /* 1.10.26: elke filter mag meerdere waarden hebben (komma-gescheiden of array): OF binnen een groep, EN tussen groepen. */
+  window.WP.filterList = function (v) {
+    if (Array.isArray(v)) return v.filter(Boolean).map(String);
+    return String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+  };
   window.WP.calendarTaskMatches = function (task, filters) {
-    const { person, status, type, creator } = filters;
+    const L = window.WP.filterList;
+    const person = L(filters.person), status = L(filters.status), type = L(filters.type), creator = L(filters.creator), cats = L(filters.category);
     const q = String(filters.q || '').trim().toLowerCase();
     const ids = Array.isArray(task.assignee_ids) && task.assignee_ids.length ? task.assignee_ids : (task.assignee_id ? [task.assignee_id] : []);
-    if (person && (person === 'none' ? ids.length : !ids.includes(person))) return false;
-    if (status === 'unconfirmed') {
-      if (task.confirmed_at || task.status === 'done') return false;
-    } else if (status === 'confirmed') {
-      if (!task.confirmed_at) return false;
-    } else if (status && task.status !== status) return false;
-    if (creator && (creator === 'none' ? task.created_by : task.created_by !== creator)) return false;
-    if (type && window.WP.calendarTaskType(task) !== type) return false;
-    const cat = String(filters.category || '');
-    if (cat && (cat === 'none' ? String(task.category || '').trim() : String(task.category || '').trim() !== cat)) return false;
+    if (person.length && !person.some((p) => (p === 'none' ? !ids.length : ids.includes(p)))) return false;
+    if (status.length && !status.some((st) => {
+      if (st === 'unconfirmed') return !task.confirmed_at && task.status !== 'done';
+      if (st === 'confirmed') return !!task.confirmed_at;
+      return task.status === st;
+    })) return false;
+    if (creator.length && !creator.some((c) => (c === 'none' ? !task.created_by : task.created_by === c))) return false;
+    if (type.length && !type.includes(window.WP.calendarTaskType(task))) return false;
+    const cat = String(task.category || '').trim();
+    if (cats.length && !cats.some((c) => (c === 'none' ? !cat : cat === c))) return false;
     if (q && ![task.title, task.description, task.address].some((v) => String(v || '').toLowerCase().includes(q))) return false;
     return true;
   };

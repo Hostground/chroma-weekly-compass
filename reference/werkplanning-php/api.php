@@ -1248,7 +1248,7 @@ switch ($action) {
         ensure_account_columns();
         $in = json_input();
         $prefs = [];
-        foreach (['person', 'creator', 'status', 'type', 'category', 'q'] as $k) $prefs[$k] = mb_substr((string) ($in[$k] ?? ''), 0, 100);
+        foreach (['person', 'creator', 'status', 'type', 'category', 'q'] as $k) $prefs[$k] = mb_substr((string) ($in[$k] ?? ''), 0, 2000);
         $prefs['colors'] = !empty($in['colors']);
         $prefs['wide'] = !empty($in['wide']);
         $dc = (string) ($in['dotColor'] ?? '');
