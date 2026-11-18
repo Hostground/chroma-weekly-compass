@@ -2319,7 +2319,7 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .mailq-dot { width: 7px; height: 7px; border-radius: 50%; background: #7CFC9A; animation: mailq-blink 1.2s steps(2) infinite; }
 @keyframes mailq-blink { 50% { opacity: .2; } }
 .mailq-full { max-height: 0; opacity: 0; transform: translateX(-20px); transition: max-height .35s ease, opacity .25s ease .1s, transform .35s ease; width: max-content; max-width: 100%; }
-/* 1.10.25: dicht niet meetellen in de breedte -> geen overtollig zwart */
+/* 1.10.26: dicht niet meetellen in de breedte -> geen overtollig zwart */
 .mailq:not(.open) .mailq-full { position: absolute; left: 0; top: 0; pointer-events: none; }
 .mailq.open .mailq-short { display: none; }
 .mailq.open .mailq-full { max-height: 60vh; opacity: 1; transform: none; overflow: auto; }
@@ -2346,3 +2346,17 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .pending-menu.is-up{top:auto;bottom:calc(100% + .3rem)}
 
 .desc-toggle-under{display:inline-block;margin:-.35rem 0 .6rem;font-size:.85rem}
+
+/* 1.10.26: meervoudige filters + meerdere stipjes per taak */
+.msel { position: relative; display: inline-block; }
+.msel-btn { font: inherit; font-size: .85rem; padding: .35rem .6rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground); cursor: pointer; white-space: nowrap; }
+.msel-btn.is-set { border-color: var(--primary); color: var(--primary); font-weight: 500; }
+.msel-pop { display: none; position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; min-width: 220px; max-height: 320px; overflow-y: auto; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px color-mix(in oklab, var(--foreground) 15%, transparent); padding: .3rem 0; }
+.msel.open .msel-pop { display: block; }
+.msel-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; font-size: .75rem; color: var(--muted-foreground); }
+.msel-clear { font: inherit; font-size: .75rem; background: none; border: 0; color: var(--primary); cursor: pointer; padding: 0; }
+.msel-opt { display: flex; align-items: center; gap: .45rem; padding: .35rem .7rem; font-size: .875rem; cursor: pointer; }
+.msel-opt:hover { background: var(--muted); }
+.msel-opt i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+#calendar .qchip .qdots { display: inline-flex; gap: 2px; flex: 0 0 auto; }
+@media (max-width: 639px) { .msel, .msel-btn { width: 100%; } .msel-pop { min-width: 100%; } }
