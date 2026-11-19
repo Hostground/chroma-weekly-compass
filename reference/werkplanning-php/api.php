@@ -388,7 +388,7 @@ switch ($action) {
         $items = array_map(static fn($a) => absence_row_out($a, $names), $rows);
         if (is_planner() && !empty($_GET['clashes'])) {
             foreach ($items as $i => $it) {
-                if ($it['status'] !== 'pending') continue;
+                if ($it['status'] === 'rejected') continue;
                 $c = absence_task_clashes((string) $rows[$i]['user_id'], (string) $rows[$i]['starts_at'], (string) $rows[$i]['ends_at']);
                 $items[$i]['clashes'] = array_map(static fn($t) => ['id' => $t['id'], 'title' => $t['title'], 'starts_at' => utc_to_iso($t['starts_at'])], $c);
             }
@@ -410,13 +410,10 @@ switch ($action) {
         if (db_one("SELECT id FROM absences WHERE user_id = ? AND status <> 'rejected' AND starts_at < ? AND ends_at > ?", [$target, $eu, $su])) {
             json_error('Er staat al een afwezigheid in deze periode.');
         }
+        // 1.10.27: overlappende taken blokkeren niet meer; de planner krijgt een opvallende e-mail.
         $clashes = absence_task_clashes($target, $su, $eu);
-        if ($clashes) {
-            $list = implode(', ', array_map(static fn($t) => $t['title'] . ' (' . utc_to_local($t['starts_at'])->format('d-m H:i') . ')', $clashes));
-            json_error('Er staan nog taken gepland in deze periode: ' . $list . '. Laat ze eerst herplannen.', 409);
-        }
         $reason = trim((string) ($in['reason'] ?? ''));
-        $status = (absence_requires_approval() && !is_planner()) ? 'pending' : 'approved';
+        $status = 'approved';
         $id = uuid();
         db_run(
             'INSERT INTO absences (id, user_id, starts_at, ends_at, part, reason, status, created_by, decided_by, decided_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -424,15 +421,11 @@ switch ($action) {
         );
         $row = db_one('SELECT * FROM absences WHERE id = ?', [$id]);
         $actor = notif_person_name((string) $user['id']);
-        if ($status === 'pending') {
-            foreach (notif_planner_ids() as $pid) {
-                if ($pid !== $user['id']) notif_add($pid, 'absence', 'Afwezigheid aangevraagd', $actor . ': ' . absence_label($row), $actor);
-            }
-        } elseif ($target !== $user['id']) {
+        if ($target !== $user['id']) {
             notif_add($target, 'absence', 'Afwezigheid ingepland', absence_label($row), $actor);
         }
         absence_queue_add($id, (string) $user['id'], 'create');
-        json_out(['ok' => true, 'id' => $id, 'status' => $status]);
+        json_out(['ok' => true, 'id' => $id, 'status' => $status, 'clashes' => array_map(static fn($t) => ['id' => $t['id'], 'title' => $t['title'], 'starts_at' => utc_to_iso($t['starts_at']), 'ends_at' => utc_to_iso($t['ends_at'])], $clashes)]);
     }
 
     case 'absence-decide': {
@@ -467,31 +460,22 @@ switch ($action) {
         if (db_one("SELECT id FROM absences WHERE user_id = ? AND id <> ? AND status <> 'rejected' AND starts_at < ? AND ends_at > ?", [$target, $a['id'], $eu, $su])) {
             json_error('Er staat al een afwezigheid in deze periode.');
         }
+        // 1.10.27: overlappende taken blokkeren niet meer; de planner krijgt een opvallende e-mail.
         $clashes = absence_task_clashes($target, $su, $eu);
-        if ($clashes) {
-            $list = implode(', ', array_map(static fn($t) => $t['title'] . ' (' . utc_to_local($t['starts_at'])->format('d-m H:i') . ')', $clashes));
-            json_error('Er staan nog taken gepland in deze periode: ' . $list . '. Laat ze eerst herplannen.', 409);
-        }
         $reason = trim((string) ($in['reason'] ?? ''));
-        // Een medewerker die een goedgekeurde afwezigheid wijzigt, moet opnieuw goedkeuring vragen.
-        $status = (absence_requires_approval() && !is_planner()) ? 'pending' : ($a['status'] === 'rejected' && is_planner() ? 'approved' : ($a['status'] === 'rejected' ? 'pending' : $a['status']));
-        if (is_planner() && $status === 'pending' && $a['user_id'] === $user['id']) $status = 'approved';
-        $decided = $status === 'approved' && is_planner();
+        $status = 'approved';
+        $decided = true;
         db_run(
-            'UPDATE absences SET user_id = ?, starts_at = ?, ends_at = ?, part = ?, reason = ?, status = ?, decided_by = ' . ($decided ? '?' : ($status === 'pending' ? 'NULL' : 'decided_by')) . ', decided_at = ' . ($decided ? 'UTC_TIMESTAMP()' : ($status === 'pending' ? 'NULL' : 'decided_at')) . ' WHERE id = ?',
-            array_merge([$target, $su, $eu, $part, $reason !== '' ? mb_substr($reason, 0, 255) : null, $status], $decided ? [$user['id']] : [], [$a['id']])
+            'UPDATE absences SET user_id = ?, starts_at = ?, ends_at = ?, part = ?, reason = ?, status = ?, decided_by = ?, decided_at = UTC_TIMESTAMP() WHERE id = ?',
+            [$target, $su, $eu, $part, $reason !== '' ? mb_substr($reason, 0, 255) : null, $status, $user['id'], $a['id']]
         );
         $row = db_one('SELECT * FROM absences WHERE id = ?', [$a['id']]);
         $actor = notif_person_name((string) $user['id']);
-        if ($status === 'pending') {
-            foreach (notif_planner_ids() as $pid) {
-                if ($pid !== $user['id']) notif_add($pid, 'absence', 'Afwezigheid gewijzigd', $actor . ': ' . absence_label($row), $actor);
-            }
-        } elseif ($target !== $user['id']) {
+        if ($target !== $user['id']) {
             notif_add($target, 'absence', 'Afwezigheid gewijzigd', absence_label($row), $actor);
         }
         absence_queue_add((string) $a['id'], (string) $user['id'], 'update');
-        json_out(['ok' => true, 'id' => $a['id'], 'status' => $status]);
+        json_out(['ok' => true, 'id' => $a['id'], 'status' => $status, 'clashes' => array_map(static fn($t) => ['id' => $t['id'], 'title' => $t['title'], 'starts_at' => utc_to_iso($t['starts_at']), 'ends_at' => utc_to_iso($t['ends_at'])], $clashes)]);
     }
 
     case 'absence-delete': {
@@ -1454,7 +1438,7 @@ switch ($action) {
 
     case 'admin-settings-save': {
         $absIn = json_input();
-        if (is_admin() && array_key_exists('absence_requires_approval', $absIn)) {
+        if (false && is_admin() && array_key_exists('absence_requires_approval', $absIn)) {
             ensure_settings_columns();
             try { db_run('UPDATE app_settings SET absence_requires_approval = ? WHERE id = 1', [!empty($absIn['absence_requires_approval']) ? 1 : 0]); } catch (Throwable) {}
         }

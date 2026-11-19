@@ -1,7 +1,7 @@
 /* Service worker voor pushmeldingen.
  * We vangen het push-event zelf op, zodat de melding ook verschijnt als er een tabblad openstaat.
  * Open tabbladen krijgen daarnaast een bericht om het belletje live bij te werken. */
-const SW_VERSION = '1.10.26';
+const SW_VERSION = '1.10.27';
 const PRECACHE = ['/assets/app.css', '/assets/app.js', '/assets/pwa.js', '/assets/tikklok.js', '/assets/calendar-filters.js', '/assets/planning.js', '/assets/icons/icon-192.png', '/assets/icons/icon-512.png', '/manifest.php'];
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

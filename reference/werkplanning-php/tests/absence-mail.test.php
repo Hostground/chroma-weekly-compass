@@ -25,9 +25,15 @@ check('dinsdag niet', !absence_weekly_is_due(new DateTimeImmutable('2026-11-17 0
 check('weeksleutel ISO-week', absence_week_key(new DateTimeImmutable('2026-11-16 08:00', $bxl)) === '2026W47');
 
 $line = absence_mail_line(['user_name' => 'Jan', 'from' => '2026-11-20', 'to' => '2026-11-21', 'part' => 'morning', 'start_time' => '07:00', 'end_time' => '12:00', 'reason' => 'Vakantie', 'status' => 'pending']);
-check('regel bevat naam, data, dagdeel, reden en status', $line === "  Jan: 20-11-2026 t/m 21-11-2026 · Voormiddag · Vakantie (Ter goedkeuring)\n");
+check('regel bevat naam, data, dagdeel en reden zonder status', $line === "  Jan: 20-11-2026 t/m 21-11-2026 · Voormiddag · Vakantie\n");
 $custom = absence_mail_line(['user_name' => 'An', 'from' => '2026-11-20', 'to' => '2026-11-20', 'part' => 'custom', 'start_time' => '09:00', 'end_time' => '11:00', 'reason' => null, 'status' => 'approved']);
-check('specifieke uren tonen de uren', $custom === "  An: 20-11-2026 · 09:00 – 11:00 (Goedgekeurd)\n");
+check('specifieke uren tonen de uren', $custom === "  An: 20-11-2026 · 09:00 – 11:00\n");
+check('onderwerp zonder conflict blijft gelijk', absence_digest_subject('Vincent gaf 1 afwezigheid(en) in', 0) === 'Vincent gaf 1 afwezigheid(en) in');
+check('onderwerp met 1 conflict krijgt waarschuwing', absence_digest_subject('Vincent gaf afwezigheid in', 1) === '⚠️ [GEPLANDE TAAK] Vincent gaf afwezigheid in (1 overlappende taak)');
+check('onderwerp met 2 conflicten meervoud', str_ends_with(absence_digest_subject('X', 2), '(2 overlappende taken)'));
+$blk = absence_clash_block([['title' => 'Tuin & Maaien', 'starts_at' => '2026-11-18 08:30', 'ends_at' => '2026-11-18 12:00']]);
+check('kader toont dag en taak', str_contains($blk, '⚠️ LET OP: de volgende geplande taak moet herpland worden:') && str_contains($blk, '• Wo 18 nov: Tuin & Maaien (08:30 - 12:00)'));
+check('geen conflict = geen kader', absence_clash_block([]) === '');
 
 $txt = absence_weekly_text([
     ['user_name' => 'Zoë', 'from' => '2026-11-30', 'to' => '2026-11-30', 'part' => 'full', 'start_time' => '', 'end_time' => '', 'reason' => '', 'status' => 'approved'],

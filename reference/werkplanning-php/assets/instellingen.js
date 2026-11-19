@@ -213,7 +213,6 @@
         date_format: val('date_format'),
         notify_on_assign: document.getElementById('notify_on_assign').checked,
         notify_on_confirm: document.getElementById('notify_on_confirm').checked,
-        absence_requires_approval: document.getElementById('absence_requires_approval').checked,
         absence_view_planner: document.getElementById('absence_view_planner').value,
         absence_view_staff: document.getElementById('absence_view_staff').value,
         absence_view_switch: document.getElementById('absence_view_switch').checked,

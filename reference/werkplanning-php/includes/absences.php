@@ -27,11 +27,36 @@ function ensure_absence_table(): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     } catch (Throwable) {
     }
+    absence_approve_pending_once();
 }
 
+/* 1.10.27: geen goedkeuring meer; elke afwezigheid staat meteen vast. */
 function absence_requires_approval(): bool
 {
-    return !empty(app_settings()['absence_requires_approval']);
+    return false;
+}
+
+/** 1.10.27: eenmalig bestaande aanvragen 'in afwachting' definitief maken (app_migrations-register). */
+function absence_approve_pending_once(): void
+{
+    try {
+        db_run("CREATE TABLE IF NOT EXISTS app_migrations (
+            id VARCHAR(100) NOT NULL PRIMARY KEY,
+            applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $migration = '1.10.27-absence-no-approval';
+        if (db_one('SELECT id FROM app_migrations WHERE id = ?', [$migration])) return;
+        $pdo = db();
+        $pdo->beginTransaction();
+        $claimed = $pdo->prepare('INSERT IGNORE INTO app_migrations (id) VALUES (?)');
+        $claimed->execute([$migration]);
+        if ($claimed->rowCount() > 0) {
+            db_run("UPDATE absences SET status = 'approved', decided_at = COALESCE(decided_at, UTC_TIMESTAMP()) WHERE status = 'pending'");
+        }
+        $pdo->commit();
+    } catch (Throwable) {
+        try { if (db()->inTransaction()) db()->rollBack(); } catch (Throwable) {}
+    }
 }
 
 /** Bouwt UTC-start/einde uit datums en dagdeel. Geeft [startUtc, endUtc] of gooit een foutmelding. */
@@ -137,7 +162,7 @@ function absence_task_clashes(string $userId, string $startUtc, string $endUtc):
 {
     ensure_assignee_tables();
     return db_all(
-        "SELECT t.id, t.title, t.starts_at FROM tasks t
+        "SELECT t.id, t.title, t.starts_at, t.ends_at FROM tasks t
          WHERE t.status <> 'done' AND t.starts_at < ? AND t.ends_at > ?
            AND (t.assignee_id = ? OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = ?))
          ORDER BY t.starts_at LIMIT 10",

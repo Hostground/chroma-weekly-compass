@@ -63,7 +63,6 @@ layout_header('Instellingen', 'instellingen', '', 'Instellingen');
     </div>
     <label class="check"><input type="checkbox" id="notify_on_assign" <?= $settings['notify_on_assign'] ? 'checked' : '' ?>> Bericht sturen wanneer iemand een taak krijgt</label>
     <label class="check" style="margin-top:.5rem"><input type="checkbox" id="notify_on_confirm" <?= $settings['notify_on_confirm'] ? 'checked' : '' ?>> Bericht sturen wanneer een taak bevestigd wordt</label>
-    <label class="check" style="margin-top:.5rem"><input type="checkbox" id="absence_requires_approval" <?= !empty($settings['absence_requires_approval']) ? 'checked' : '' ?>> Afwezigheid moet goedgekeurd worden door een planner (uit = meteen geblokkeerd)</label>
     <fieldset class="tms-pick" style="margin-top:1rem"><legend><strong>Weergave afwezigheden</strong></legend>
       <div class="field-row">
         <div class="field"><label for="absence_view_planner">Voor planners</label><select id="absence_view_planner"><option value="tabs" <?= ($settings['absence_view_planner'] ?? 'calendar') === 'tabs' ? 'selected' : '' ?>>Lijst met tabbladen</option><option value="calendar" <?= ($settings['absence_view_planner'] ?? 'calendar') === 'calendar' ? 'selected' : '' ?>>Teamkalender</option><option value="dashboard" <?= ($settings['absence_view_planner'] ?? 'calendar') === 'dashboard' ? 'selected' : '' ?>>Dashboard</option></select></div>

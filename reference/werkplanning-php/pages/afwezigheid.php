@@ -17,7 +17,7 @@ layout_header('Afwezigheid', 'afwezigheid', $actions, 'Afwezigheid');
      data-switch="<?= !empty($set['absence_view_switch']) ? '1' : '0' ?>"
      data-approval="<?= $needsApproval ? '1' : '0' ?>">
   <div class="abs-toolbar">
-    <p class="muted abs-intro"><?= is_planner() ? 'Overzicht van het team.' : 'Jouw afwezigheden.' ?><?= $needsApproval && !is_planner() ? ' Een planner keurt je aanvraag goed.' : '' ?></p>
+    <p class="muted abs-intro"><?= is_planner() ? 'Overzicht van het team.' : 'Jouw afwezigheden.' ?></p>
     <div class="abs-tools">
       <?php if (is_planner()): ?><select id="abs-filter-user" class="abs-filter" aria-label="Medewerker"><option value="">Iedereen</option></select><?php endif; ?>
       <div class="abs-seg abs-switch" id="abs-switch" role="tablist" aria-label="Weergave" hidden>

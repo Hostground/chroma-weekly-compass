@@ -30,7 +30,7 @@ const NOTIFY_KINDS = [
         'tip' => 'Elke 1e van de maand een overzicht van alle automatische (terugkerende) taken.',
         'default' => ['email' => true, 'push' => false, 'telegram' => false]],
     'absence_submitted' => ['label' => 'Nieuwe afwezigheid ingegeven', 'who' => 'planner', 'channels' => ['email'],
-        'tip' => 'Je krijgt een gebundelde e-mail zodra een medewerker afwezigheid of verlof aanvraagt of ingeeft.',
+        'tip' => 'Je krijgt een gebundelde e-mail zodra een medewerker afwezigheid of verlof ingeeft (met waarschuwing bij geplande taken).',
         'default' => ['email' => true, 'push' => false, 'telegram' => false]],
     'absence_weekly' => ['label' => 'Overzicht afwezigheden komende 30 dagen', 'who' => 'planner', 'channels' => ['email'],
         'tip' => "Elke maandagochtend om 8:00 uur een overzicht per e-mail van alle collega's die de komende 30 dagen afwezig zijn.",

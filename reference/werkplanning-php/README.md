@@ -23,7 +23,7 @@ Geen framework, geen Composer: uploaden, config invullen, installeren.
 ## Versie 1.8.38
 - Nieuw: pagina "Afwezigheid". Medewerkers blokkeren zelf dagen voor verlof of afwezigheid (hele dag, voormiddag, namiddag of eigen uren), reden is optioneel.
 - Afwezige medewerkers kunnen geen taak krijgen in die periode (ook niet bij verplaatsen, inplannen van meldingen of terugkerende taken).
-- Instelling voor de beheerder: afwezigheid laten goedkeuren door een planner (standaard uit = meteen geblokkeerd).
+- Afwezigheid staat meteen vast (geen goedkeuring); overlappende taken geven een waarschuwing en een opvallende mail aan de planners.
 - Afwezigheden van het team staan bovenaan Planning en Kalender.
 
 ## Versie 1.8.37

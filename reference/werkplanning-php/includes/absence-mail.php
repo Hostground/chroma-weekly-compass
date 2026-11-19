@@ -40,8 +40,10 @@ function ensure_absence_mail_tables(): void
         db_run(
             'INSERT IGNORE INTO email_templates (`key`, category, display_name, subject, body) VALUES (?,?,?,?,?)',
             ['absence_digest', 'absence', 'Nieuwe afwezigheid (gebundeld)', '{{indiener}} gaf {{aantal}} afwezigheid(en) in',
-             "Hallo {{naam}},\n\n{{indiener}} heeft afwezigheid ingegeven of aangepast:\n\n{{afwezigheden}}\nBekijk of beoordeel de aanvraag: {{link}}"]
+             "Hallo {{naam}},\n\n{{indiener}} heeft afwezigheid ingegeven of aangepast:\n\n{{afwezigheden}}\nBekijk het afwezigheidsoverzicht: {{link}}"]
         );
+        // 1.10.27: geen goedkeuring meer; standaardtekst bijwerken als die niet zelf werd aangepast.
+        db_run("UPDATE email_templates SET body = REPLACE(body, 'Bekijk of beoordeel de aanvraag:', 'Bekijk het afwezigheidsoverzicht:') WHERE `key` = 'absence_digest'");
         db_run(
             'INSERT IGNORE INTO email_templates (`key`, category, display_name, subject, body) VALUES (?,?,?,?,?)',
             ['absence_weekly', 'absence', 'Afwezigheden komende 30 dagen (maandag 8u)', 'Afwezigheden {{periode}} ({{aantal}})',
@@ -90,8 +92,34 @@ function absence_mail_line(array $a, bool $withName = true): string
     if ($a['part'] === 'custom') $part = $a['start_time'] . ' – ' . $a['end_time'];
     $line = '  ' . ($withName ? $a['user_name'] . ': ' : '') . $dates . ' · ' . $part;
     if (!empty($a['reason'])) $line .= ' · ' . $a['reason'];
-    $line .= ' (' . (ABSENCE_STATUS_LABEL[$a['status']] ?? $a['status']) . ')';
     return $line . "\n";
+}
+
+/**
+ * 1.10.27: opvallend kader met geplande taken die herpland moeten worden.
+ * $clashes: [title, starts_at, ends_at] in lokale tijd 'Y-m-d H:i'; optioneel user_name.
+ */
+function absence_clash_block(array $clashes): string
+{
+    if (!$clashes) return '';
+    $days = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+    $months = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+    $n = count($clashes);
+    $out = "⚠️ LET OP: de volgende geplande " . ($n === 1 ? 'taak moet' : 'taken moeten') . " herpland worden:\n";
+    foreach ($clashes as $c) {
+        $s = new DateTimeImmutable((string) $c['starts_at']);
+        $e = new DateTimeImmutable((string) ($c['ends_at'] ?? $c['starts_at']));
+        $out .= '  • ' . $days[(int) $s->format('N') - 1] . ' ' . (int) $s->format('j') . ' ' . $months[(int) $s->format('n') - 1] . ': '
+            . (!empty($c['user_name']) ? $c['user_name'] . ' – ' : '') . $c['title'] . ' (' . $s->format('H:i') . ' - ' . $e->format('H:i') . ")\n";
+    }
+    return $out . "\n";
+}
+
+/** 1.10.27: onderwerp krijgt een waarschuwing zodra er overlappende taken zijn. */
+function absence_digest_subject(string $subject, int $clashCount): string
+{
+    if ($clashCount <= 0) return $subject;
+    return '⚠️ [GEPLANDE TAAK] ' . $subject . ' (' . $clashCount . ' overlappende ' . ($clashCount === 1 ? 'taak' : 'taken') . ')';
 }
 
 /** Groepeert afwezigheden per ISO-week (chronologisch). */
@@ -200,14 +228,21 @@ function absence_queue_process_due(): int
         if (!$template || !$template['enabled']) continue;
         $text = '';
         $count = 0;
+        $clashes = [];
         foreach ($items as $it) {
             if (!$it['aid']) continue; // intussen verwijderd
             $a = db_one('SELECT * FROM absences WHERE id = ?', [$it['aid']]);
             if (!$a || $a['status'] === 'rejected') continue;
             $text .= absence_mail_line(absence_row_out($a, $names));
             $count++;
+            foreach (absence_task_clashes((string) $a['user_id'], (string) $a['starts_at'], (string) $a['ends_at']) as $t) {
+                $clashes[$t['id']] = ['title' => (string) $t['title'], 'user_name' => $names[$a['user_id']] ?? '',
+                    'starts_at' => utc_to_local($t['starts_at'])->format('Y-m-d H:i'), 'ends_at' => utc_to_local($t['ends_at'])->format('Y-m-d H:i')];
+            }
         }
         if ($count === 0) continue;
+        $clashText = absence_clash_block(array_values($clashes));
+        $text = $clashText . $text;
         $to = absence_mail_recipients(array_keys($byId), (string) $submitter,
             static fn(string $pid): bool => user_wants_channel($pid, 'absence_submitted', 'email'));
         foreach ($to as $pid) {
@@ -223,7 +258,7 @@ function absence_queue_process_due(): int
             if (!str_contains((string) $template['body'], '{{afwezigheden}}')) $body = rtrim($body) . "\n\n" . $text;
             $err = null;
             try {
-                if (send_mail((string) $p['email'], (string) $p['full_name'], $r['subject'], $body, $err, ['recipient_id' => $pid])) $sent++;
+                if (send_mail((string) $p['email'], (string) $p['full_name'], absence_digest_subject($r['subject'], count($clashes)), $body, $err, ['recipient_id' => $pid])) $sent++;
             } catch (Throwable) {
             }
         }
