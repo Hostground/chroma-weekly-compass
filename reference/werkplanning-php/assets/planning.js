@@ -286,11 +286,11 @@ function wpBuzzStop(h, done) { clearInterval(h); wpVibrate(done ? [100, 60, 150]
       const el = listEl.querySelector(`[data-tcd="${t.id}"]`);
       if (el) el.textContent = String(Math.max(0, Math.ceil((p.ends - Date.now()) / 1000)));
     }, 250);
-    p.timer = setTimeout(async () => {
-      clearInterval(p.tick); wpBuzzStop(p.buzz, true); taskPending.delete(t.id);
+    p.timer = setTimeout(p.run = async (ka) => {
+      clearTimeout(p.timer); clearInterval(p.tick); wpBuzzStop(p.buzz, true); taskPending.delete(t.id);
       try {
-        if (action === 'delete') await api('task-delete', { method: 'POST', body: { id: t.id } });
-        else { const r = await api('task-status', { method: 'POST', body: { id: t.id, status: 'done' } }); if (r && r.queued) t.status = 'done'; }
+        if (action === 'delete') await api('task-delete', { method: 'POST', body: { id: t.id }, keepalive: ka === true });
+        else { const r = await api('task-status', { method: 'POST', body: { id: t.id, status: 'done' }, keepalive: ka === true }); if (r && r.queued) t.status = 'done'; }
         toast(action === 'delete' ? 'Taak verwijderd.' : 'Taak afgerond.');
       } catch (err) { toast(err.message, true); }
       refreshSilent();
@@ -298,6 +298,7 @@ function wpBuzzStop(h, done) { clearInterval(h); wpVibrate(done ? [100, 60, 150]
     taskPending.set(t.id, p);
     render();
   }
+  WP.flushPending && WP.flushPending.add(taskPending);
   listEl.addEventListener('change', async (ev) => {
     const box = ev.target.closest('[data-rec-done]');
     if (!box) return;
@@ -497,6 +498,7 @@ function wpBuzzStop(h, done) { clearInterval(h); wpVibrate(done ? [100, 60, 150]
   /* Aftellen vóór afronden (open taak) of verwijderen (afgeronde taak). */
   const COUNTDOWN_SEC = 10;
   const pending = new Map();
+  WP.flushPending && WP.flushPending.add(pending);
   function pendingHtml(t) {
     const canX = t.is_done ? isPlanner : true;
     if (!canX) return '';
@@ -512,12 +514,12 @@ function wpBuzzStop(h, done) { clearInterval(h); wpVibrate(done ? [100, 60, 150]
       const el = listEl.querySelector(`[data-cd="${t.id}"]`);
       if (el) el.textContent = String(Math.max(0, Math.ceil((p.ends - Date.now()) / 1000)));
     }, 250);
-    p.timer = setTimeout(async () => {
-      clearInterval(p.tick); wpBuzzStop(p.buzz, true);
+    p.timer = setTimeout(p.run = async (ka) => {
+      clearTimeout(p.timer); clearInterval(p.tick); wpBuzzStop(p.buzz, true);
       pending.delete(t.id);
       try {
-        if (action === 'delete') await api('todo-delete', { method: 'POST', body: { id: t.id } });
-        else await api('todo-toggle', { method: 'POST', body: { id: t.id, is_done: true } });
+        if (action === 'delete') await api('todo-delete', { method: 'POST', body: { id: t.id }, keepalive: ka === true });
+        else await api('todo-toggle', { method: 'POST', body: { id: t.id, is_done: true }, keepalive: ka === true });
         toast(action === 'delete' ? 'Losse taak verwijderd.' : 'Losse taak afgerond.');
       } catch (err) { toast(err.message, true); }
       await loadTodos();
@@ -1174,10 +1176,10 @@ function wpBuzzStop(h, done) { clearInterval(h); wpVibrate(done ? [100, 60, 150]
       clearTimeout(p.timer); clearInterval(p.tick); wpBuzzStop(p.buzz); odPending.delete(id);
       row.classList.remove('todo-item', 'is-pending'); row.innerHTML = p.html;
     };
-    p.timer = setTimeout(async () => {
-      clearInterval(p.tick); wpBuzzStop(p.buzz, true); odPending.delete(id);
+    p.timer = setTimeout(p.run = async (ka) => {
+      clearTimeout(p.timer); clearInterval(p.tick); wpBuzzStop(p.buzz, true); odPending.delete(id);
       try {
-        await api('task-status', { method: 'POST', body: { id, status: 'done' } });
+        await api('task-status', { method: 'POST', body: { id, status: 'done' }, keepalive: ka === true });
         items = items.filter((x) => x.id !== id);
         toast('Taak afgerond.');
         const old = document.getElementById('overdue-group'); if (old) old.remove();
@@ -1188,6 +1190,7 @@ function wpBuzzStop(h, done) { clearInterval(h); wpVibrate(done ? [100, 60, 150]
     odPending.set(id, p);
   });
   const odPending = new Map();
+  WP.flushPending && WP.flushPending.add(odPending);
   listEl.addEventListener('click', (ev) => {
     const u = ev.target.closest('[data-od-undo]');
     if (!u) return;

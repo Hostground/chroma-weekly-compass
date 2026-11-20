@@ -81,6 +81,7 @@
         method: opts.method,
         headers: Object.assign({ 'X-CSRF-Token': APP.csrf }, opts.body ? { 'Content-Type': 'application/json' } : {}),
         body: opts.body ? JSON.stringify(opts.body) : undefined,
+        keepalive: !!opts.keepalive,
       });
       if (probe.status === 419 && await refreshCsrf()) return apiNet(action, opts, true);
       return parseApi(action, probe);
@@ -92,6 +93,7 @@
         opts.body ? { 'Content-Type': 'application/json' } : {}
       ),
       body: opts.body ? JSON.stringify(opts.body) : undefined,
+      keepalive: !!opts.keepalive,
     });
     return parseApi(action, res);
   }

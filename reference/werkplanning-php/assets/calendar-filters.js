@@ -87,3 +87,22 @@
     return { title: title, rest: rest };
   };
 })(window.WP = window.WP || {});
+
+/* 1.10.29: lopende 10s-aftellingen meteen uitvoeren als het venster sluit of naar de achtergrond gaat. */
+(function () {
+  var W = (typeof window !== 'undefined') ? window : globalThis;
+  W.WP = W.WP || {};
+  var maps = new Set();
+  function flush() {
+    var n = 0;
+    maps.forEach(function (m) {
+      Array.from(m.values()).forEach(function (p) { if (p && typeof p.run === 'function') { n++; p.run(true); } });
+    });
+    return n;
+  }
+  W.WP.flushPending = { add: function (m) { maps.add(m); }, flush: flush };
+  if (typeof document !== 'undefined' && W.addEventListener) {
+    W.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
+  }
+})();
