@@ -41,3 +41,18 @@ test('onbekende weergave valt terug op tabbladen', () => {
   assert.equal(WP.absenceView('x'), 'tabs');
   assert.equal(WP.absenceView('calendar'), 'calendar');
 });
+
+test('maandgroepering: Komend oud→nieuw, Voorbij nieuwste maand eerst', () => {
+  const list = [
+    { id: 'a', starts_at: iso(2026, 12, 24) },
+    { id: 'b', starts_at: iso(2026, 11, 3) },
+    { id: 'c', starts_at: iso(2026, 12, 2) },
+  ];
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  const asc = plain(WP.absenceByMonth(list));
+  assert.deepEqual(asc.map((g) => g.key), ['2026-11', '2026-12']);
+  assert.deepEqual(asc[1].items.map((a) => a.id), ['c', 'a']);
+  const desc = plain(WP.absenceByMonth(list, true));
+  assert.deepEqual(desc.map((g) => g.key), ['2026-12', '2026-11']);
+  assert.deepEqual(desc[0].items.map((a) => a.id), ['a', 'c']);
+});

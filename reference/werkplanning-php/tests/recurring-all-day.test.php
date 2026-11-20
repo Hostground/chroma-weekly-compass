@@ -44,7 +44,7 @@ $GLOBALS['settings'] = ['timezone' => 'Europe/Brussels', 'day_start_hour' => 7, 
 $pdo->exec('CREATE TABLE app_migrations (id TEXT PRIMARY KEY);
  CREATE TABLE recurring_tasks (id TEXT PRIMARY KEY, title TEXT, description TEXT, start_date TEXT, start_time TEXT, duration_minutes INTEGER, interval_count INTEGER, interval_unit TEXT, weekdays TEXT, active_months TEXT, all_day INTEGER, status TEXT, address TEXT, latitude REAL, longitude REAL, assignee_id TEXT, created_by TEXT, notify INTEGER, requires_confirmation INTEGER);
  CREATE TABLE recurring_task_occurrences (id TEXT PRIMARY KEY, recurring_task_id TEXT, occurs_on TEXT, task_id TEXT, todo_id TEXT);
- CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT, description TEXT, starts_at TEXT, ends_at TEXT, all_day INTEGER DEFAULT 0, status TEXT, address TEXT, latitude REAL, longitude REAL, assignee_id TEXT, created_by TEXT);');
+ CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT, description TEXT, starts_at TEXT, ends_at TEXT, all_day INTEGER DEFAULT 0, status TEXT, address TEXT, latitude REAL, longitude REAL, assignee_id TEXT, created_by TEXT, category TEXT, confirmed_at TEXT, requires_confirmation INTEGER DEFAULT 1);');
 foreach (['2026-11-01' => '06:00', '2026-07-01' => '05:00'] as $date => $utcHour) {
     $start = local_to_utc("$date 07:00");
     $end = local_to_utc("$date 19:00");

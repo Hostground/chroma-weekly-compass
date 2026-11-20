@@ -2110,21 +2110,32 @@ body.tour-lock{overflow:hidden;touch-action:none}
 .abs-count{display:inline-grid;place-items:center;min-width:1.15rem;height:1.15rem;padding:0 .3rem;border-radius:999px;background:var(--destructive);color:var(--destructive-foreground);font-size:.68rem;font-weight:600}
 .abs-menu-count{margin-left:auto;display:inline-grid;place-items:center;min-width:1.2rem;height:1.2rem;padding:0 .3rem;border-radius:999px;background:var(--destructive);color:var(--destructive-foreground);font-size:.7rem;font-weight:600}
 .abs-rows{padding:0;overflow:hidden;margin-bottom:.75rem}
-.abs-row{display:flex;align-items:flex-start;gap:.6rem;padding:.6rem .8rem;border-top:1px solid var(--border)}
+.abs-row{display:flex;align-items:center;gap:.75rem;padding:.65rem .8rem;border-top:1px solid var(--border)}
 .abs-row:first-child{border-top:0}
 .abs-row.abs-rejected{opacity:.55}
 .abs-dot{width:.6rem;height:.6rem;border-radius:50%;flex:none;margin-top:.4rem;background:var(--abs-andere)}
-.abs-row-main{flex:1;min-width:0;display:grid;gap:.15rem}
+/* 1.10.28: datumblok in agenda-stijl, kleur volgt het soort afwezigheid */
+.abs-datebox{--k:var(--abs-andere);flex:none;align-self:flex-start;width:3rem;display:grid;justify-items:center;line-height:1.05;padding:.3rem 0 .35rem;border-radius:.6rem;background:color-mix(in srgb,var(--k) 13%,var(--background));border:1px solid color-mix(in srgb,var(--k) 35%,transparent);border-top:3px solid var(--k)}
+.abs-row[class*="abs-k-"] .abs-datebox{--k:inherit}
+.abs-datebox small{font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted-foreground)}
+.abs-datebox small:first-child{color:var(--k);font-weight:600}
+.abs-datebox b{font-size:1.2rem;font-weight:700;color:var(--foreground)}
+.abs-row-main{flex:1;min-width:0;display:grid;gap:.12rem}
+.abs-row-title{font-weight:600;font-size:.92rem;line-height:1.3;overflow-wrap:anywhere}
 .abs-row-top{display:flex;flex-wrap:wrap;gap:.25rem .6rem;align-items:baseline;font-size:.9rem}
-.abs-date{font-weight:500}
-.abs-dur{font-size:.75rem;color:var(--muted-foreground);background:var(--muted);padding:0 .4rem;border-radius:999px}
+.abs-date{font-weight:400}
+.abs-dur{font-size:.72rem;color:var(--muted-foreground);background:var(--muted);padding:.05rem .45rem;border-radius:999px;white-space:nowrap}
 .abs-row-sub{display:flex;flex-wrap:wrap;gap:.25rem .5rem;align-items:center;font-size:.8rem;color:var(--muted-foreground)}
 .abs-row-sub .badge{font-size:.68rem}
+.abs-row-who{font-size:.78rem;color:var(--muted-foreground)}
 .abs-who{font-size:.72rem}
 .abs-clash{font-size:.78rem;color:var(--destructive)}
 .abs-clash a{color:inherit;text-decoration:underline}
+.abs-row-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:.25rem;align-self:stretch;justify-content:space-between}
+.abs-row-side .abs-edit{margin-right:-.35rem}
 .abs-row-act{display:flex;gap:.3rem;flex-wrap:wrap;justify-content:flex-end}
-@media (max-width:520px){.abs-row{flex-wrap:wrap}.abs-row-act{width:100%;padding-left:1.2rem;justify-content:flex-start}}
+.abs-month{margin:1rem 0 .4rem;font-size:.82rem;font-weight:600;color:var(--muted-foreground);letter-spacing:.02em}
+.abs-month:first-of-type{margin-top:.25rem}
 .abs-k-verlof{--k:var(--abs-verlof)}.abs-k-ziek{--k:var(--abs-ziek)}.abs-k-dokter{--k:var(--abs-dokter)}.abs-k-opleiding{--k:var(--abs-opleiding)}.abs-k-andere{--k:var(--abs-andere)}
 .abs-dot[class*="abs-k-"]{background:var(--k)}
 /* kalender */

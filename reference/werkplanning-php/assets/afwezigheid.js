@@ -171,25 +171,33 @@
     } catch (e) { host.innerHTML = `<p class="muted">${escapeHtml(e.message)}</p>`; }
   }
 
+  /* 1.10.28: agenda-stijl — datumblok links, reden als titel, duur + bewerken rechts. */
   function row(a) {
     const kind = WP.absenceKind(a.reason);
     const mine = a.user_id === APP.userId;
-    const btns = [];
-    if (mine || isPlanner) btns.push(`<button class="btn btn-ghost btn-sm btn-icon" data-act="edit" data-id="${a.id}" aria-label="Bewerken" title="Bewerken">✎</button>`);
+    const s = new Date(a.starts_at);
+    const edit = (mine || isPlanner) ? `<button class="btn btn-ghost btn-sm btn-icon abs-edit" data-act="edit" data-id="${a.id}" aria-label="Bewerken" title="Bewerken">✎</button>` : '';
     const clash = (a.clashes || []).length
       ? `<div class="abs-clash">⚠ ${a.clashes.length} ${a.clashes.length === 1 ? 'taak' : 'taken'} in deze periode: ${a.clashes.slice(0, 3).map((t) => `<a href="/?page=taak&id=${encodeURIComponent(t.id)}">${escapeHtml(t.title)}</a>`).join(', ')}${a.clashes.length > 3 ? '…' : ''}</div>` : '';
-    const who = '';
-    return `<div class="abs-row abs-${a.status}" data-id="${a.id}">
-      <span class="abs-dot abs-k-${kind}" title="${escapeHtml(kindLabel(kind))}"></span>
+    const title = a.reason ? escapeHtml(a.reason) : `<span class="muted">${escapeHtml(kindLabel(kind))}</span>`;
+    const mon = dfmt(s, { month: 'short' }).replace('.', '');
+    return `<div class="abs-row abs-${a.status} abs-k-${kind}" data-id="${a.id}">
+      <div class="abs-datebox" title="${escapeHtml(kindLabel(kind))}"><small>${escapeHtml(mon)}</small><b>${s.getDate()}</b><small>${escapeHtml(dfmt(s, { weekday: 'short' }).replace('.', ''))}</small></div>
       <div class="abs-row-main">
-        <div class="abs-row-top">${isPlanner ? `<strong>${escapeHtml(a.user_name)}</strong>` : ''}<span class="abs-date">${escapeHtml(dateLabel(a))}</span><span class="abs-dur">${escapeHtml(WP.absenceDuration(a))}</span></div>
-        <div class="abs-row-sub">${a.reason ? `<span>${escapeHtml(a.reason)}</span>` : `<span class="muted">${escapeHtml(kindLabel(kind))}</span>`}${who}</div>
+        <div class="abs-row-title">${title}</div>
+        <div class="abs-row-sub"><span class="abs-date">${escapeHtml(dateLabel(a))}</span></div>
+        ${isPlanner ? `<div class="abs-row-who">👤 ${escapeHtml(a.user_name || '')}</div>` : ''}
         ${clash}
       </div>
-      <div class="abs-row-act">${btns.join('')}</div>
+      <div class="abs-row-side"><span class="abs-dur">${escapeHtml(WP.absenceDuration(a))}</span>${edit}</div>
     </div>`;
   }
   const rows = (list, empty) => list.length ? `<div class="abs-rows card">${list.map(row).join('')}</div>` : `<p class="empty">${empty}</p>`;
+  /* 1.10.28: lijst opgedeeld per maand met een kopje ("December 2026"). */
+  const monthGroups = (list, empty, desc) => list.length ? WP.absenceByMonth(list, desc).map((g) => {
+    const [y, m] = g.key.split('-');
+    return `<h3 class="abs-heading abs-month">${escapeHtml(dfmt(new Date(+y, +m - 1, 1), { month: 'long', year: 'numeric' }))}</h3>${rows(g.items, '')}`;
+  }).join('') : `<p class="empty">${empty}</p>`;
   const sortAsc = (l) => l.slice().sort((x, y) => new Date(x.starts_at) - new Date(y.starts_at));
   const by = (b) => st.items.filter((a) => WP.absenceBucket(a) === b);
 
@@ -201,7 +209,7 @@
     if (st.tab !== 'past') st.tab = 'upcoming';
     const list = st.tab === 'past' ? past : up;
     return `<div class="abs-seg abs-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" class="${st.tab === k ? 'is-active' : ''}">${l}</button>`).join('')}</div>`
-      + rows(list, st.tab === 'past' ? 'Nog niets voorbij.' : 'Geen komende afwezigheden.');
+      + monthGroups(list, st.tab === 'past' ? 'Nog niets voorbij.' : 'Geen komende afwezigheden.', st.tab === 'past');
   }
 
   function renderCalendar() {
@@ -244,14 +252,11 @@
     const card = (k, n, l) => `<button type="button" class="abs-stat${st.dash === k ? ' is-active' : ''}" data-dash="${k}"><b>${n}</b><span>${l}</span></button>`;
     let list = st.items.filter((a) => WP.absenceBucket(a) !== 'past');
     if (st.dash === 'today') list = todayList; else if (st.dash === 'month') list = month;
-    const groups = WP.absenceByMonth(list).map((g) => {
-      const [y, m] = g.key.split('-');
-      return `<h3 class="abs-heading abs-month">${escapeHtml(dfmt(new Date(+y, +m - 1, 1), { month: 'long', year: 'numeric' }))}</h3>${rows(g.items, '')}`;
-    }).join('') || '<p class="empty">Geen afwezigheden.</p>';
+    const groups = monthGroups(list, 'Geen afwezigheden.');
     const past = by('past').sort((x, y) => new Date(y.starts_at) - new Date(x.starts_at));
     return `<div class="abs-stats">${card('today', todayList.length, 'vandaag afwezig')}${card('month', month.length, 'deze maand')}</div>
       ${groups}
-      ${past.length && !st.dash ? `<details class="abs-past"><summary>Voorbij (${past.length})</summary>${rows(past, '')}</details>` : ''}`;
+      ${past.length && !st.dash ? `<details class="abs-past"><summary>Voorbij (${past.length})</summary>${monthGroups(past, '', true)}</details>` : ''}`;
   }
 
   function render() {

@@ -42,10 +42,12 @@
     return 'upcoming';
   };
 
-  /** Groepeert per maand van de startdatum: [{key:'2026-11', items:[…]}], chronologisch. */
-  W.absenceByMonth = function (list) {
+  /** Groepeert per maand van de startdatum: [{key:'2026-11', items:[…]}], chronologisch.
+   *  1.10.28: desc = true → nieuwste maand en nieuwste afwezigheid eerst (tabblad Voorbij). */
+  W.absenceByMonth = function (list, desc) {
     const map = new Map();
-    list.slice().sort((x, y) => new Date(x.starts_at) - new Date(y.starts_at)).forEach((a) => {
+    const dir = desc ? -1 : 1;
+    list.slice().sort((x, y) => dir * (new Date(x.starts_at) - new Date(y.starts_at))).forEach((a) => {
       const d = new Date(a.starts_at);
       const k = d.getFullYear() + '-' + pad(d.getMonth() + 1);
       if (!map.has(k)) map.set(k, []);
