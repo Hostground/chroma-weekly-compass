@@ -220,6 +220,14 @@ function email_template(string $key): ?array
     return db_one('SELECT `key`, category, display_name, subject, body, enabled FROM email_templates WHERE `key` = ?', [$key]);
 }
 
+/** Zet "1 afwezigheid(en)" om naar "1 afwezigheid" en "3 afwezigheid(en)" naar "3 afwezigheden". */
+function nl_plural_fix(string $text): string
+{
+    $text = preg_replace_callback('/\b(\d+)(\s+)afwezigheid\(en\)/u',
+        static fn($m) => $m[1] . $m[2] . ((int) $m[1] === 1 ? 'afwezigheid' : 'afwezigheden'), $text);
+    return str_replace('afwezigheid(en)', 'afwezigheden', $text);
+}
+
 /** Vervangt {{plaatshouders}} in onderwerp en tekst. */
 function render_template(array $template, array $vars): array
 {
@@ -232,7 +240,7 @@ function render_template(array $template, array $vars): array
         foreach ($vars as $key => $value) {
             $text = str_replace('{{' . $key . '}}', (string) $value, $text);
         }
-        return $text;
+        return nl_plural_fix($text);
     };
     return [
         'subject' => $replace((string) $template['subject']),

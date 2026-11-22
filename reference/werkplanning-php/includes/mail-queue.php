@@ -11,7 +11,8 @@ function mail_queue_subject(?string $tplSubject, string $fallback, array $vars):
 {
     $s = ($tplSubject !== null && trim($tplSubject) !== '') ? $tplSubject : $fallback;
     foreach ($vars as $k => $v) $s = str_replace('{{' . $k . '}}', (string) $v, $s);
-    return trim((string) preg_replace('/\{\{[a-z_]+\}\}/', '', $s));
+    $s = trim((string) preg_replace('/\{\{[a-z_]+\}\}/', '', $s));
+    return function_exists('nl_plural_fix') ? nl_plural_fix($s) : $s;
 }
 
 /**
