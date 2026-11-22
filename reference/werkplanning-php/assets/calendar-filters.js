@@ -105,4 +105,11 @@
     W.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
   }
+
+  // 1.10.30: "waarvan X · Y met klepelmaaier" onder de urenteller.
+  W.WP.mowerNote = function (week, month, live, name, fmt) {
+    const w = (Number(week) || 0) + (Number(live) || 0);
+    const m = (Number(month) || 0) + (Number(live) || 0);
+    return 'waarvan ' + fmt(w) + ' · ' + fmt(m) + ' met ' + String(name || 'klepelmaaier').toLowerCase();
+  };
 })();

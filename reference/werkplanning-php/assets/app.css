@@ -1262,7 +1262,7 @@ body { min-height: 100vh; min-height: 100dvh; padding-bottom: env(safe-area-inse
 @keyframes avxSpin{to{transform:rotate(360deg)}}
 .avx-label{text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;color:#5f6368;margin:0}
 .avx-hours{font-size:2.6rem;font-weight:400;margin:.2rem 0;font-variant-numeric:tabular-nums;line-height:1.1}
-.avx-mower-note{margin:.5rem 0 0;font-size:.85rem;color:#2f8a4c;font-weight:500}
+.avx-mower-note{margin:.2rem 0 0;font-size:.85rem;color:#2f8a4c;font-weight:500}
 .avx-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;margin-bottom:1rem}
 .avx-att-wrap{display:contents}
 .avx-card .card-body{display:flex;flex-direction:column;gap:.75rem;height:100%}

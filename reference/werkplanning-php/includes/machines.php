@@ -371,6 +371,10 @@ function avant_state(): array
         'SELECT COALESCE(SUM(TIMESTAMPDIFF(SECOND, started_at, ended_at)),0) AS s FROM machine_sessions WHERE machine_id = ? AND ended_at IS NOT NULL AND started_at >= ?',
         [AVANT_ID, $from]
     )['s'] ?? 0) / 3600;
+    $sinceMower = static fn(string $from) => (float) (db_one(
+        'SELECT COALESCE(SUM(TIMESTAMPDIFF(SECOND, started_at, ended_at)),0) AS s FROM machine_sessions WHERE machine_id = ? AND ended_at IS NOT NULL AND attachment_id IS NOT NULL AND started_at >= ?',
+        [AVANT_ID, $from]
+    )['s'] ?? 0) / 3600;
     $tz = app_timezone();
     $now = new DateTimeImmutable('now', $tz);
     $weekStart = $now->modify('monday this week')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
@@ -392,6 +396,8 @@ function avant_state(): array
         ] : null,
         'week_hours' => round($since($weekStart), 3),
         'month_hours' => round($since($monthStart), 3),
+        'week_mower_hours' => round($sinceMower($weekStart), 3),
+        'month_mower_hours' => round($sinceMower($monthStart), 3),
         'server_now' => gmdate('c'),
         'is_admin' => is_admin(),
         'ai_enabled' => (string) (app_settings()['gemini_api_key'] ?? '') !== '',

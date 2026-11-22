@@ -85,7 +85,8 @@
     const mowerOn = sess ? !!s.session_attachment : !!(on && on.checked);
     hero.dataset.mower = atts.length && mowerOn ? 'on' : 'off';
     hero.dataset.running = sess ? '1' : '0';
-    $('#avx-mower-note').textContent = !atts.length ? '' : (mowerOn ? 'Met ' + atts[0].name.toLowerCase() : 'Alleen Avant');
+    const me = sess && s.session_attachment ? e : 0;
+    $('#avx-mower-note').textContent = !atts.length ? '' : WP.mowerNote(s.week_mower_hours, s.month_mower_hours, me, atts[0].name, hm);
     const st = $('#avx-status');
     const anyDue = rem <= 0 || atts.some((a) => a.remaining <= 0);
     st.dataset.state = sess ? 'run' : anyDue ? 'due' : 'ok';
