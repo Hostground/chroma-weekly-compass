@@ -568,7 +568,13 @@ switch ($action) {
         }
         $sql = 'SELECT * FROM tasks' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY starts_at';
         $names = name_map();
-        json_out(array_map(static fn(array $t): array => task_row_out($t, $names), db_all($sql, $params)));
+        $rows = db_all($sql, $params);
+        $unread = task_unread_message_counts(array_map(static fn(array $r): string => (string) $r['id'], $rows), (string) user_id());
+        json_out(array_map(static function (array $t) use ($names, $unread): array {
+            $o = task_row_out($t, $names);
+            $o['unread_messages'] = $unread[(string) $t['id']] ?? 0;
+            return $o;
+        }, $rows));
     }
 
     case 'task': {
@@ -2365,6 +2371,82 @@ switch ($action) {
         $email = trim((string) (json_input()['email'] ?? ''));
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) json_error('Dit is geen geldig e-mailadres.');
         db_run('UPDATE app_settings SET feedback_email = ? WHERE id = 1', [$email !== '' ? $email : null]);
+        json_out(['ok' => true]);
+    }
+
+    case 'task-messages': {
+        $me = require_login(true);
+        $taskId = (string) ($_GET['task_id'] ?? '');
+        $task = db_one('SELECT * FROM tasks WHERE id = ?', [$taskId]);
+        if (!$task || !can_access_task($task)) json_error('Taak niet gevonden.', 404);
+        ensure_task_message_tables();
+        $rows = db_all(
+            'SELECT m.id, m.user_id, m.body, m.created_at, m.deleted_at, u.full_name, u.email
+             FROM task_messages m
+             LEFT JOIN users u ON u.id = m.user_id
+             WHERE m.task_id = ? AND m.deleted_at IS NULL
+             ORDER BY m.created_at ASC',
+            [$taskId]
+        );
+        task_messages_mark_read($taskId, (string) $me['id']);
+        $now = time();
+        $out = [];
+        foreach ($rows as $r) {
+            $name = trim((string) ($r['full_name'] ?? ''));
+            if ($name === '') $name = (string) ($r['email'] ?? 'Iemand');
+            $out[] = [
+                'id' => (string) $r['id'],
+                'user_id' => (string) $r['user_id'],
+                'author' => $name,
+                'body' => (string) $r['body'],
+                'created_at' => utc_to_iso((string) $r['created_at']),
+                'mine' => (string) $r['user_id'] === (string) $me['id'],
+                'can_delete' => task_message_can_delete($r, (string) $me['id'], $now),
+            ];
+        }
+        json_out(['messages' => $out, 'my_id' => (string) $me['id']]);
+    }
+
+    case 'task-message-send': {
+        $me = require_login(true);
+        require_csrf();
+        $in = json_input();
+        $taskId = (string) ($in['task_id'] ?? '');
+        $body = trim((string) ($in['body'] ?? ''));
+        if ($body === '') json_error('Typ eerst een bericht.');
+        if (mb_strlen($body) > TASK_MSG_MAX_LEN) json_error('Bericht is te lang (max. ' . TASK_MSG_MAX_LEN . ' tekens).');
+        $task = db_one('SELECT * FROM tasks WHERE id = ?', [$taskId]);
+        if (!$task || !can_access_task($task)) json_error('Taak niet gevonden.', 404);
+        ensure_task_message_tables();
+        $id = uuid();
+        db_run(
+            'INSERT INTO task_messages (id, task_id, user_id, body) VALUES (?, ?, ?, ?)',
+            [$id, $taskId, (string) $me['id'], $body]
+        );
+        task_messages_mark_read($taskId, (string) $me['id']);
+        $actor = notif_person_name((string) $me['id']);
+        $preview = mb_strlen($body) > 120 ? mb_substr($body, 0, 119) . '…' : $body;
+        $recipients = task_message_recipients($task, task_assignee_ids($task), (string) $me['id'], notif_planner_ids());
+        foreach ($recipients as $rid) {
+            notif_add($rid, 'task_message', 'Nieuw bericht: ' . (string) $task['title'], $actor . ': ' . $preview, $actor, $taskId);
+            if (user_wants($rid, 'task_message', 'push')) {
+                send_push($rid, 'Bericht: ' . (string) $task['title'], $actor . ': ' . $preview, ['url' => '/?page=taak&id=' . $taskId]);
+            }
+        }
+        json_out(['ok' => true, 'id' => $id]);
+    }
+
+    case 'task-message-delete': {
+        $me = require_login(true);
+        require_csrf();
+        $id = (string) (json_input()['id'] ?? '');
+        ensure_task_message_tables();
+        $msg = db_one('SELECT * FROM task_messages WHERE id = ?', [$id]);
+        if (!$msg) json_error('Bericht niet gevonden.', 404);
+        if (!task_message_can_delete($msg, (string) $me['id'], time())) {
+            json_error('Je kunt alleen je eigen bericht binnen 5 minuten verwijderen.', 403);
+        }
+        db_run('UPDATE task_messages SET deleted_at = UTC_TIMESTAMP() WHERE id = ?', [$id]);
         json_out(['ok' => true]);
     }
 

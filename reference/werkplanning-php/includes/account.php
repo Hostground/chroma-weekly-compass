@@ -35,6 +35,9 @@ const NOTIFY_KINDS = [
     'absence_weekly' => ['label' => 'Overzicht afwezigheden komende 30 dagen', 'who' => 'planner', 'channels' => ['email'],
         'tip' => "Elke maandagochtend om 8:00 uur een overzicht per e-mail van alle collega's die de komende 30 dagen afwezig zijn.",
         'default' => ['email' => true, 'push' => false, 'telegram' => false]],
+    'task_message' => ['label' => 'Berichten over taken', 'who' => 'all', 'channels' => ['push'],
+        'tip' => 'Je krijgt een melding wanneer iemand een vraag of bericht plaatst bij een van jouw taken.',
+        'default' => ['email' => false, 'push' => true, 'telegram' => false]],
 ];
 const NOTIFY_CHANNELS = ['email' => 'E-mail', 'push' => 'Push', 'telegram' => 'Telegram'];
 

@@ -24,6 +24,8 @@ foreach (task_assignee_ids($task) as $aid) {
 $isAssignee = array_key_exists((string) $user['id'], $confirmations);
 $canConfirm = !$task['confirmed_at'] && ($isAssignee ? !$confirmations[(string) $user['id']] : is_planner());
 $confirmedBy = $task['confirmed_by'] ? db_one('SELECT full_name FROM users WHERE id = ?', [$task['confirmed_by']]) : null;
+$creator = !empty($task['created_by']) ? db_one('SELECT full_name FROM users WHERE id = ?', [$task['created_by']]) : null;
+$creatorName = $creator ? trim((string) ($creator['full_name'] ?? '')) : '';
 
 $actions = '<a class="btn btn-ghost btn-icon" href="/?page=planning" aria-label="Terug">' . icon('arrow-left') . '</a>';
 if (is_planner()) {
@@ -61,6 +63,9 @@ require_once __DIR__ . '/../includes/share.php';
           <?php else: ?>
             <span class="badge badge-unconfirmed">Te bevestigen</span>
           <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($creatorName !== ''): ?>
+          <span class="task-creator">Ingepland door <?= e($creatorName) ?></span>
         <?php endif; ?>
       </div>
       <p class="muted" style="margin-top:.5rem"><?= icon('clock') ?> <?= e(nl_date($task['starts_at'])) ?><?= task_is_all_day($task) ? '' : ' · ' . e(nl_time($task['starts_at'])) . ' – ' . e(nl_time($task['ends_at'])) ?></p>
@@ -119,6 +124,15 @@ require_once __DIR__ . '/../includes/share.php';
       <p id="photo-status" class="photo-status" role="status" aria-live="polite" hidden></p>
       <div id="photos" class="photos"></div>
     </div></div>
+
+    <div class="card"><div class="card-body">
+      <h2 class="section-title">Vragen &amp; berichten</h2>
+      <div id="task-chat-list" class="tchat-list" aria-live="polite"><p class="muted">Laden…</p></div>
+      <form id="task-chat-form" class="tchat-form">
+        <textarea id="task-chat-input" class="tchat-input" rows="2" maxlength="2000" placeholder="Stel een vraag of plaats een bericht…"></textarea>
+        <button type="submit" class="btn btn-sm tchat-send">Verstuur</button>
+      </form>
+    </div></div>
   </div>
 
   <div class="stack taak-map-col">
@@ -148,4 +162,4 @@ require_once __DIR__ . '/../includes/share.php';
     'assignee_ids' => task_assignee_ids($task),
     'category' => $task['category'] ?? null,
 ], JSON_UNESCAPED_SLASHES) ?>;</script>
-<?php layout_footer(['taak.js']); ?>
+<?php layout_footer(['taak.js', 'task-chat.js']); ?>
