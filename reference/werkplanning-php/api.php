@@ -2429,7 +2429,7 @@ switch ($action) {
         $recipients = task_message_recipients($task, task_assignee_ids($task), (string) $me['id'], notif_planner_ids());
         foreach ($recipients as $rid) {
             notif_add($rid, 'task_message', 'Nieuw bericht: ' . (string) $task['title'], $actor . ': ' . $preview, $actor, $taskId);
-            if (user_wants($rid, 'task_message', 'push')) {
+            if (user_wants_channel($rid, 'task_message', 'push')) {
                 send_push($rid, 'Bericht: ' . (string) $task['title'], $actor . ': ' . $preview, ['url' => '/?page=taak&id=' . $taskId]);
             }
         }

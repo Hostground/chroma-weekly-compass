@@ -128,7 +128,7 @@ require_once __DIR__ . '/../includes/share.php';
     <div class="card"><div class="card-body">
       <h2 class="section-title">Vragen &amp; berichten</h2>
       <div id="task-chat-list" class="tchat-list" aria-live="polite"><p class="muted">Laden…</p></div>
-      <form id="task-chat-form" class="tchat-form">
+      <form id="task-chat-form" class="tchat-form" onsubmit="return false;">
         <textarea id="task-chat-input" class="tchat-input" rows="2" maxlength="2000" placeholder="Stel een vraag of plaats een bericht…"></textarea>
         <button type="submit" class="btn btn-sm tchat-send">Verstuur</button>
       </form>

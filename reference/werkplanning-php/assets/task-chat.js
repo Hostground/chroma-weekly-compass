@@ -1,10 +1,10 @@
 (() => {
-  const { api, $, escapeHtml, toast } = window.WP;
+  const { api, escapeHtml, toast } = window.WP || {};
   const t = window.TASK;
-  const list = $('#task-chat-list');
-  const form = $('#task-chat-form');
-  const input = $('#task-chat-input');
-  if (!t || !list || !form || !input) return;
+  const list = document.getElementById('task-chat-list');
+  const form = document.getElementById('task-chat-form');
+  const input = document.getElementById('task-chat-input');
+  if (!api || !t || !list || !form || !input) return;
 
   let lastSig = '';
   let sending = false;
@@ -59,7 +59,7 @@
       lastSig = '';
       await load();
     } catch (e) {
-      toast(e.message || 'Versturen mislukt', 'error');
+      toast(e.message || 'Versturen mislukt', true);
     } finally {
       sending = false;
       if (btn) btn.disabled = false;
@@ -84,7 +84,7 @@
       lastSig = '';
       await load();
     } catch (err) {
-      toast(err.message || 'Verwijderen mislukt', 'error');
+      toast(err.message || 'Verwijderen mislukt', true);
     }
   });
 
