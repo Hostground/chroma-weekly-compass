@@ -6,8 +6,32 @@
   const input = document.getElementById('task-chat-input');
   if (!api || !t || !list || !form || !input) return;
 
-  let lastSig = '';
+  let lastSig = null;
   let sending = false;
+  let tipDismissed = false;
+
+  function showPushTip() {
+    if (tipDismissed || document.getElementById('task-chat-push-tip')) return;
+    const tip = document.createElement('div');
+    tip.id = 'task-chat-push-tip';
+    tip.className = 'tchat-push-tip';
+    tip.innerHTML = `
+      <span class="tchat-push-text">🔔 Wil je direct een melding als er geantwoord wordt?</span>
+      <div class="tchat-push-actions">
+        <button type="button" class="btn btn-sm" data-enable-push>Pushmeldingen aanzetten</button>
+        <button type="button" class="tchat-push-close" aria-label="Sluiten">×</button>
+      </div>
+    `;
+    tip.addEventListener('click', (ev) => {
+      if (ev.target.closest('.tchat-push-close')) {
+        tipDismissed = true;
+        tip.remove();
+      } else if (ev.target.closest('[data-enable-push]')) {
+        setTimeout(() => { if (typeof Notification !== 'undefined' && Notification.permission === 'granted') tip.remove(); }, 1200);
+      }
+    });
+    if (form.parentNode) form.parentNode.insertBefore(tip, form);
+  }
 
   function fmtTime(iso) {
     const d = new Date(iso);
@@ -24,7 +48,7 @@
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
     lastSig = sig;
     if (!msgs.length) {
-      list.innerHTML = '<p class="muted tchat-empty">Nog geen berichten. Stel gerust een vraag over deze taak.</p>';
+      list.innerHTML = '<div class="tchat-empty"><span class="tchat-empty-ico" aria-hidden="true">💬</span><p><strong>Nog geen berichten</strong><br><span class="muted">Heb je een vraag over deze taak? Typ hieronder een bericht.</span></p></div>';
       return;
     }
     list.innerHTML = msgs.map((m) => `
@@ -54,10 +78,11 @@
     const btn = form.querySelector('.tchat-send');
     if (btn) btn.disabled = true;
     try {
-      await api('task-message-send', { method: 'POST', body: { task_id: t.id, body } });
+      const res = await api('task-message-send', { method: 'POST', body: { task_id: t.id, body } });
       input.value = '';
-      lastSig = '';
+      lastSig = null;
       await load();
+      if (res && res.push_active === false) showPushTip();
     } catch (e) {
       toast(e.message || 'Versturen mislukt', true);
     } finally {
@@ -81,7 +106,7 @@
     if (!confirm('Dit bericht verwijderen?')) return;
     try {
       await api('task-message-delete', { method: 'POST', body: { id: btn.dataset.del } });
-      lastSig = '';
+      lastSig = null;
       await load();
     } catch (err) {
       toast(err.message || 'Verwijderen mislukt', true);

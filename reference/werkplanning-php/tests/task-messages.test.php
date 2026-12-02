@@ -13,13 +13,13 @@ $assert = static function (bool $ok, string $msg) use (&$fail): void {
     }
 };
 
-// 1. Ontvangers: medewerkers + creator + planners, zonder afzender en zonder dubbels
-$r1 = task_message_recipients(['created_by' => 'p1'], ['u1', 'u2'], 'u1', ['p1', 'p2']);
+// 1. Ontvangers: medewerkers + creator + actieve chatdeelnemers, zonder afzender en zonder ongerelateerde planners
+$r1 = task_message_recipients(['created_by' => 'p1'], ['u1', 'u2'], 'u1', ['p1', 'p3']);
 sort($r1);
-$assert($r1 === ['p1', 'p2', 'u2'], 'medewerker stuurt bericht -> planner + andere medewerker, niet zichzelf');
+$assert($r1 === ['p1', 'p3', 'u2'], 'medewerker stuurt bericht -> maker + actieve chatter + andere medewerker, niet zichzelf');
 
-$r2 = task_message_recipients(['created_by' => 'p1'], ['u1'], 'p1', ['p1']);
-$assert($r2 === ['u1'], 'planner stuurt bericht -> alleen medewerker');
+$r2 = task_message_recipients(['created_by' => 'p1'], ['u1'], 'p1', []);
+$assert($r2 === ['u1'], 'planner stuurt bericht zonder andere chatters -> alleen medewerker');
 
 $r3 = task_message_recipients(['created_by' => null], ['u1'], 'u1', []);
 $assert($r3 === [], 'enige betrokkene stuurt bericht -> geen ontvangers');

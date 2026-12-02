@@ -73,3 +73,51 @@ test('task-chat initialiseert zonder WP.$, laadt berichten en blokkeert formulie
   assert.equal(calls[1].opts.body.task_id, 't-123');
   assert.equal(calls[1].opts.body.body, 'Nieuwe vraag');
 });
+
+test('lege chat vervangt Laden... en toont push-tip wanneer push_active false is', async () => {
+  const inserted = [];
+  const form = makeEl('task-chat-form');
+  form.parentNode = { insertBefore(el) { inserted.push(el); } };
+  const els = {
+    'task-chat-list': makeEl('task-chat-list'),
+    'task-chat-form': form,
+    'task-chat-input': makeEl('task-chat-input'),
+  };
+  els['task-chat-list'].innerHTML = '<p>Laden...</p>';
+  const sandbox = {
+    window: {
+      WP: {
+        api: async (action) => {
+          if (action.startsWith('task-messages')) return { messages: [] };
+          return { ok: true, id: 'm1', push_active: false };
+        },
+        escapeHtml: (s) => String(s),
+        toast: () => {},
+      },
+      TASK: { id: 't-empty' },
+    },
+    document: {
+      visibilityState: 'visible',
+      getElementById: (id) => els[id] || null,
+      createElement: () => makeEl('tip'),
+      addEventListener: () => {},
+    },
+    setInterval: () => 0,
+    setTimeout: () => 0,
+    confirm: () => true,
+  };
+
+  vm.runInNewContext(src, sandbox);
+  await new Promise((r) => setImmediate(r));
+
+  assert.match(els['task-chat-list'].innerHTML, /Nog geen berichten/);
+
+  els['task-chat-input'].value = 'Eerste vraag';
+  for (const fn of form.listeners.submit || []) {
+    fn({ preventDefault() {} });
+  }
+  await new Promise((r) => setImmediate(r));
+
+  assert.equal(inserted.length, 1);
+  assert.match(inserted[0].innerHTML, /data-enable-push/);
+});

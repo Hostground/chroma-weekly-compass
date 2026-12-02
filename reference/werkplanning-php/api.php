@@ -2426,14 +2426,16 @@ switch ($action) {
         task_messages_mark_read($taskId, (string) $me['id']);
         $actor = notif_person_name((string) $me['id']);
         $preview = mb_strlen($body) > 120 ? mb_substr($body, 0, 119) . '…' : $body;
-        $recipients = task_message_recipients($task, task_assignee_ids($task), (string) $me['id'], notif_planner_ids());
+        $recipients = task_message_recipients($task, task_assignee_ids($task), (string) $me['id'], task_thread_participant_ids($taskId));
         foreach ($recipients as $rid) {
             notif_add($rid, 'task_message', 'Nieuw bericht: ' . (string) $task['title'], $actor . ': ' . $preview, $actor, $taskId);
             if (user_wants_channel($rid, 'task_message', 'push')) {
                 send_push($rid, 'Bericht: ' . (string) $task['title'], $actor . ': ' . $preview, ['url' => '/?page=taak&id=' . $taskId]);
             }
         }
-        json_out(['ok' => true, 'id' => $id]);
+        $hasPushSub = (bool) db_one('SELECT id FROM push_subscriptions WHERE user_id = ? LIMIT 1', [(string) $me['id']]);
+        $pushActive = $hasPushSub && user_wants_channel((string) $me['id'], 'task_message', 'push');
+        json_out(['ok' => true, 'id' => $id, 'push_active' => $pushActive]);
     }
 
     case 'task-message-delete': {

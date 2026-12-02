@@ -38,15 +38,15 @@ function ensure_task_message_tables(): void
 
 /**
  * Pure regel: wie krijgt een melding bij een nieuw bericht op een taak?
- * Alle medewerkers van de taak + de planner die ze inplande + opgegeven planners,
+ * Alle medewerkers van de taak + de planner die ze inplande + eerdere deelnemers in deze chat,
  * maar nooit de afzender zelf en zonder dubbele id's.
  *
  * @param array<string,mixed> $task
  * @param list<string> $assigneeIds
- * @param list<string> $plannerIds
+ * @param list<string> $participantIds
  * @return list<string>
  */
-function task_message_recipients(array $task, array $assigneeIds, string $senderId, array $plannerIds = []): array
+function task_message_recipients(array $task, array $assigneeIds, string $senderId, array $participantIds = []): array
 {
     $ids = [];
     foreach ($assigneeIds as $id) {
@@ -55,12 +55,30 @@ function task_message_recipients(array $task, array $assigneeIds, string $sender
     }
     $creator = trim((string) ($task['created_by'] ?? ''));
     if ($creator !== '') $ids[$creator] = true;
-    foreach ($plannerIds as $id) {
+    foreach ($participantIds as $id) {
         $s = trim((string) $id);
         if ($s !== '') $ids[$s] = true;
     }
     unset($ids[$senderId]);
     return array_keys($ids);
+}
+
+/**
+ * Haalt alle unieke gebruikers op die eerder een bericht in deze taakchat stuurden.
+ *
+ * @return list<string>
+ */
+function task_thread_participant_ids(string $taskId): array
+{
+    ensure_task_message_tables();
+    $rows = db_all(
+        'SELECT DISTINCT user_id FROM task_messages WHERE task_id = ? AND deleted_at IS NULL',
+        [$taskId]
+    );
+    return array_values(array_filter(array_map(
+        static fn(array $r): string => trim((string) ($r['user_id'] ?? '')),
+        $rows
+    )));
 }
 
 /**
