@@ -31,6 +31,6 @@ $assert(task_message_can_delete($msg, 'u1', $base + 120) === true, 'eigen berich
 $assert(task_message_can_delete($msg, 'u1', $base + 300) === true, 'eigen bericht op precies 5 min mag weg');
 $assert(task_message_can_delete($msg, 'u1', $base + 301) === false, 'eigen bericht na 5 min en 1 sec niet meer');
 $assert(task_message_can_delete($msg, 'u2', $base + 30) === false, 'bericht van iemand anders mag niet weg');
-$assert(task_message_can_delete($msg + ['deleted_at' => '2026-12-01 08:01:00'], 'u1', $base + 90) === false, 'reeds verwijderd bericht niet nogmaals');
+$assert(task_message_can_delete(array_merge($msg, ['deleted_at' => '2026-12-01 08:01:00']), 'u1', $base + 90) === false, 'reeds verwijderd bericht niet nogmaals');
 
 exit($fail > 0 ? 1 : 0);
