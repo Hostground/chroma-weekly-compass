@@ -127,8 +127,25 @@ function delivery_html_body(string $text, ?string $token, string $subject = ''):
             $para = [];
         }
     };
+    $row = null; // 1.10.35: afwezigheidsrij ("▸ kop" + ingesprongen vervolgregels)
+    $closeRow = function () use (&$row, &$out) {
+        if ($row === null) return;
+        [$name, $meta] = array_pad(explode(' · ', $row['head'], 2), 2, '');
+        $html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-bottom:1px solid #e2e8f0;margin-bottom:6px"><tr>'
+            . '<td style="padding:10px 4px 2px;font-size:15px;font-weight:700;color:#0f172a">' . e($name) . '</td>'
+            . '<td align="right" style="padding:10px 4px 2px;font-size:13px;color:#64748b;white-space:nowrap">' . e($meta) . '</td></tr>';
+        foreach ($row['sub'] as $i => $sub) {
+            $style = $i === 0 ? 'font-size:14px;color:#334155' : 'font-size:13px;color:#64748b;font-style:italic';
+            $html .= '<tr><td colspan="2" style="padding:0 4px ' . ($i === count($row['sub']) - 1 ? '10px' : '2px') . ';line-height:1.45;' . $style . '">' . e($sub) . '</td></tr>';
+        }
+        $out .= $html . '</table>';
+        $row = null;
+    };
     foreach (preg_split('/\r?\n/', $text) as $raw) {
         $line = trim($raw);
+        if ($row !== null && preg_match('~^ {3}\S~', $raw)) { $row['sub'][] = $line; continue; }
+        $closeRow();
+        if (preg_match('~^▸\s*(.+)$~u', $line, $m)) { $flush(); $row = ['head' => $m[1], 'sub' => []]; continue; }
         if ($line === '') { $flush(); continue; }
         if (preg_match('~^(.*?)(https?://\S+)\s*$~u', $line, $m)) {
             $url = $m[2];
@@ -154,6 +171,7 @@ function delivery_html_body(string $text, ?string $token, string $subject = ''):
         }
         $para[] = e($line);
     }
+    $closeRow();
     $flush();
 
     $fallback = '';

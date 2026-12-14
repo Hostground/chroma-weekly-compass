@@ -83,16 +83,33 @@ function absence_week_key(DateTimeImmutable $nowLocal): string
     return $nowLocal->format('o') . 'W' . $nowLocal->format('W');
 }
 
-/** Eén regel tekst per afwezigheid. $a: from, to, part, start_time, end_time, reason, status, user_name. */
-function absence_mail_line(array $a, bool $withName = true): string
+/**
+ * 1.10.35: compacte, leesbare datum ("do 24-12", jaartal alleen bij een ander jaar dan $year).
+ */
+function absence_mail_date(string $d, int $year): string
 {
-    $fmt = static fn(string $d): string => date('d-m-Y', strtotime($d));
-    $dates = $a['from'] === $a['to'] ? $fmt($a['from']) : $fmt($a['from']) . ' t/m ' . $fmt($a['to']);
+    $days = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+    $t = new DateTimeImmutable($d);
+    return $days[(int) $t->format('N') - 1] . ' ' . $t->format('d-m') . ((int) $t->format('Y') !== $year ? '-' . $t->format('Y') : '');
+}
+
+/**
+ * 1.10.35: één afwezigheid als rij (naam + duur, dan periode · dagdeel, dan reden).
+ * Opbouw in tekst: "▸ Naam · N dagen" met ingesprongen vervolgregels (3 spaties), die delivery_html_body als kaartrij toont.
+ * $a: from, to, part, start_time, end_time, reason, user_name.
+ */
+function absence_mail_line(array $a, bool $withName = true, ?int $year = null): string
+{
+    $year ??= (int) date('Y');
+    $days = (int) round(((new DateTimeImmutable($a['to']))->getTimestamp() - (new DateTimeImmutable($a['from']))->getTimestamp()) / 86400) + 1;
+    $dates = $a['from'] === $a['to'] ? absence_mail_date($a['from'], $year) : absence_mail_date($a['from'], $year) . ' t/m ' . absence_mail_date($a['to'], $year);
     $part = ABSENCE_PART_LABEL[$a['part']] ?? 'Hele dag';
     if ($a['part'] === 'custom') $part = $a['start_time'] . ' – ' . $a['end_time'];
-    $line = '  ' . ($withName ? $a['user_name'] . ': ' : '') . $dates . ' · ' . $part;
-    if (!empty($a['reason'])) $line .= ' · ' . $a['reason'];
-    return $line . "\n";
+    $head = $withName ? (string) $a['user_name'] : $dates;
+    $out = '▸ ' . $head . ' · ' . $days . ($days === 1 ? ' dag' : ' dagen') . "\n";
+    $out .= '   ' . ($withName ? $dates . ' · ' : '') . $part . "\n";
+    if (trim((string) ($a['reason'] ?? '')) !== '') $out .= '   ' . trim((string) $a['reason']) . "\n";
+    return $out;
 }
 
 /**
@@ -123,8 +140,9 @@ function absence_digest_subject(string $subject, int $clashCount): string
 }
 
 /** Groepeert afwezigheden per ISO-week (chronologisch). */
-function absence_weekly_text(array $items): string
+function absence_weekly_text(array $items, ?int $year = null): string
 {
+    $year ??= (int) date('Y');
     usort($items, static fn($x, $y) => [$x['from'], $x['user_name']] <=> [$y['from'], $y['user_name']]);
     $out = '';
     $current = null;
@@ -137,9 +155,12 @@ function absence_weekly_text(array $items): string
             $out .= '• Week ' . (int) $d->format('W') . ' (' . $mon->format('d-m') . ' – ' . $mon->modify('+6 days')->format('d-m') . ")\n";
             $current = $key;
         }
-        $out .= absence_mail_line($a);
+        $out .= absence_mail_line($a, true, $year);
     }
-    return $out === '' ? "Er zijn de komende 30 dagen geen afwezigheden.\n" : $out . "\n";
+    if ($out === '') return "Er zijn de komende 30 dagen geen afwezigheden.\n";
+    $n = count($items);
+    $people = count(array_unique(array_column($items, 'user_name')));
+    return $n . ' ' . ($n === 1 ? 'afwezigheid' : 'afwezigheden') . ' · ' . $people . ' ' . ($people === 1 ? 'collega' : "collega's") . "\n\n" . $out . "\n";
 }
 
 /**
@@ -296,7 +317,7 @@ function absence_weekly_process_due(bool $force = false): int
         [$end->setTimezone($utc)->format('Y-m-d H:i:s'), $start->setTimezone($utc)->format('Y-m-d H:i:s')]);
     $items = array_map(static fn($a) => absence_row_out($a, $names), $rows);
     $text = absence_weekly_text($items);
-    $periode = $start->format('d-m') . ' – ' . $end->modify('-1 day')->format('d-m-Y');
+    $periode = $start->format('d-m') . ' – ' . $end->modify('-1 day')->format('d-m');
 
     $sent = 0;
     foreach ($todo as $p) {
