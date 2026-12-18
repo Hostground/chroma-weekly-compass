@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Chroma Weekly Compass",
+    "slug": "pb21901b8791c4f23824a227d158c66ad",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "scheme": "pb21901b8791c4f23824a227d158c66ad",
+    "platforms": ["ios", "android", "web"],
+    "ios": {
+      "supportsTablet": false,
+      "requireFullScreen": true,
+      "bundleIdentifier": "app.chromaweeklycompass.gqqs6x"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "./plugins/lovable-android-min-sdk",
+      "expo-router",
+      "expo-asset",
+      "expo-status-bar",
+      "expo-web-browser",
+      "expo-image",
+      "expo-font"
+    ],
+    "android": {
+      "package": "app.chromaweeklycompass.gqqs6x"
+    }
+  }
+}
