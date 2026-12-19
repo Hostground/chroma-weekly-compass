@@ -28,3 +28,4 @@
 - [x] v1.8.73: Google Agenda: taken zonder tijd als hele dag, uitleg + mail-link op gsm
 - [x] v1.8.74: exportvenster op planning (Excel/PDF, periode, medewerker, status, inhoud)
 - [x] v1.8.75: rondleiding voor nieuwe gebruikers (automatisch 1x, opnieuw via gebruikersmenu)
+- [ ] Android app (expo/): sign in to the PHP installation (default https://planner.nl.hostground.org), planning list, task detail with confirm/done and chat; PHP v1.10.36 adds app tokens (`includes/app-tokens.php`) and ships as zip

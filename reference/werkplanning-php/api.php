@@ -17,6 +17,8 @@ if ($action === 'changes') {
     json_out(['v' => get_change(), 'csrf' => $tok]);
 }
 
+app_api_handle($action, $method);
+
 if ($method !== 'GET') {
     require_csrf();
     // Elke schrijvende actie laat open schermen op andere toestellen verversen.
@@ -1214,6 +1216,7 @@ switch ($action) {
         if (strlen($new) < 8) json_error('Kies een nieuw wachtwoord van minstens 8 tekens.');
         if (strlen($new) > 200) json_error('Het wachtwoord is te lang.');
         db_run('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $me['id']]);
+        app_tokens_revoke_user((string) $me['id']);
         json_out(['ok' => true]);
     }
 
@@ -1322,6 +1325,7 @@ switch ($action) {
             json_error('Kies een wachtwoord van minstens 8 tekens.');
         }
         db_run('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), (string) ($in['userId'] ?? '')]);
+        app_tokens_revoke_user((string) ($in['userId'] ?? ''));
         json_out(['ok' => true]);
     }
 

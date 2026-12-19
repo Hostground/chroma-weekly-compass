@@ -216,6 +216,10 @@ function csrf_check(?string $token): bool
 
 function require_csrf(): void
 {
+    // App-verzoeken hebben geen cookie of sessie, dus geen CSRF-risico.
+    if (function_exists('app_is_request') && app_is_request()) {
+        return;
+    }
     $token = $_POST['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null);
     if (!csrf_check(is_string($token) ? $token : null)) {
         json_error('Beveiligingscontrole mislukt. Herlaad de pagina.', 419);

@@ -2,7 +2,10 @@
 declare(strict_types=1);
 
 require __DIR__ . '/includes/bootstrap.php';
-start_session();
+// 1.10.36: verzoeken van de Android-app gebruiken een eigen sleutel in plaats van een sessie.
+if (!app_request_begin()) {
+    start_session();
+}
 
 if (!db_installed()) {
     if (is_file(__DIR__ . '/install.php')) {
