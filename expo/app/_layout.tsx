@@ -17,6 +17,7 @@ import { platformStackOptions } from "../components/native/stackOptions";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
+import { AuthProvider } from "../lib/auth";
 import { navigationThemes, useAppColorScheme } from "../lib/theme";
 import { ToastHost } from "../components/ui/Toast";
 
@@ -85,14 +86,16 @@ export default function RootLayout() {
                 <ReduceMotionSync />
                 <OSBridge />
                 <StatusBar style="auto" />
-                <ExpandHost>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      ...platformStackOptions,
-                    }}
-                  />
-                </ExpandHost>
+                <AuthProvider>
+                  <ExpandHost>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        ...platformStackOptions,
+                      }}
+                    />
+                  </ExpandHost>
+                </AuthProvider>
                 <ToastHost />
               </ThemeProvider>
             </LovableSimulatorGuard>
