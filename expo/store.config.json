@@ -1,0 +1,33 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "Werkplanning",
+        "subtitle": "Plan je werkdag en taken",
+        "description": "Werkplanning is een eenvoudige plek om je werk te organiseren.\n\nDe app is gebouwd voor iOS met een rustig, modern ontwerp, vloeiende animaties en haptische feedback, zodat het plannen prettig aanvoelt.\n\nMet meldingen blijf je op de hoogte van wat eraan komt. Je gegevens worden lokaal op je toestel bewaard.\n\nDownload Werkplanning en breng meer overzicht in je werkweek.",
+        "keywords": [
+          "rooster",
+          "agenda",
+          "planner",
+          "team",
+          "uren",
+          "overzicht",
+          "werk",
+          "afspraken",
+          "shift"
+        ],
+        "promoText": ""
+      }
+    }
+  },
+  "play": {
+    "info": {
+      "en-US": {
+        "title": "Werkplanning",
+        "shortDescription": "Houd overzicht over je werk en plan je werkdagen eenvoudig.",
+        "fullDescription": "Werkplanning helpt je om je werk overzichtelijk te organiseren. De app is eenvoudig van opzet en richt zich op rust en duidelijkheid.\n\nHet ontwerp is modern en soepel, met vloeiende animaties en subtiele trillingen als feedback bij het gebruik. Zo voelt plannen snel en prettig aan.\n\nMet meldingen krijg je een seintje op het moment dat het ertoe doet. Gegevens blijven op je eigen toestel bewaard, zodat je altijd en direct bij je planning kunt.\n\nInstalleer de app en krijg meer grip op je werkweek, je taken en je agenda."
+      }
+    }
+  }
+}
