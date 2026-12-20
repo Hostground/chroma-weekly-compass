@@ -32,7 +32,8 @@
       "expo-secure-store"
     ],
     "android": {
-      "package": "app.chromaweeklycompass.gqqs6x"
+      "package": "app.chromaweeklycompass.gqqs6x",
+      "versionCode": 2
     }
   }
 }
